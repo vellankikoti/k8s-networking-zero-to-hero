@@ -3,6 +3,25 @@ set -euo pipefail
 
 CLUSTER_NAME="k8s-net-hero"
 
+# Pre-flight check for required CLIs
+MISSING=()
+for cmd in docker kind kubectl helm cilium hubble; do
+  if ! command -v "$cmd" >/dev/null 2>&1; then
+    MISSING+=("$cmd")
+  fi
+done
+
+if [ ${#MISSING[@]} -ne 0 ]; then
+  echo "❌ Missing required tool(s): ${MISSING[*]}"
+  echo "👉 Install them first (see 00-setup/README.md) and re-run this script."
+  exit 1
+fi
+
+if ! docker info >/dev/null 2>&1; then
+  echo "❌ Docker daemon is not running. Start Docker and re-run this script."
+  exit 1
+fi
+
 echo "🚀 Creating 3-node Kind cluster (${CLUSTER_NAME}) with NO default CNI and NO kube-proxy..."
 kind create cluster --name "${CLUSTER_NAME}" --config 00-setup/kind-config.yaml
 
@@ -10,8 +29,8 @@ echo "⏳ Nodes are currently NotReady (expected—no CNI installed yet):"
 kubectl get nodes
 
 echo "🐝 Installing Cilium (eBPF kube-proxy replacement + Hubble + Linkerd-compatible socketLB)..."
-# Note: bpf.lbExternalClusterIP=true & socketLB.hostNamespaceOnly=true ensure
-# Cilium eBPF works seamlessly when we add Linkerd sidecar proxies in Module 06!
+# Note: socketLB.hostNamespaceOnly=true ensures Cilium eBPF works seamlessly
+# when we add Linkerd sidecar proxies in Module 06!
 cilium install \
   --set kubeProxyReplacement=true \
   --set socketLB.hostNamespaceOnly=true \
