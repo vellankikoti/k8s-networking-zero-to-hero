@@ -13,12 +13,13 @@ done
 
 if [ ${#MISSING[@]} -ne 0 ]; then
   echo "❌ Missing required tool(s): ${MISSING[*]}"
-  echo "👉 Install them first (see 00-setup/README.md) and re-run this script."
+  echo "👉 Run ./scripts/install-prereqs.sh to install everything automatically, then re-run this script."
   exit 1
 fi
 
 if ! docker info >/dev/null 2>&1; then
-  echo "❌ Docker daemon is not running. Start Docker and re-run this script."
+  echo "❌ Cannot connect to the Docker daemon."
+  echo "👉 Make sure Docker is running (sudo systemctl start docker) and your user has access (run: newgrp docker)."
   exit 1
 fi
 
@@ -29,7 +30,7 @@ echo "⏳ Nodes are currently NotReady (expected—no CNI installed yet):"
 kubectl get nodes
 
 echo "🐝 Installing Cilium (eBPF kube-proxy replacement + Hubble + Linkerd-compatible socketLB)..."
-# Note: socketLB.hostNamespaceOnly=true ensures Cilium eBPF works seamlessly
+# socketLB.hostNamespaceOnly=true ensures Cilium eBPF works seamlessly
 # when we add Linkerd sidecar proxies in Module 06!
 cilium install \
   --set kubeProxyReplacement=true \
