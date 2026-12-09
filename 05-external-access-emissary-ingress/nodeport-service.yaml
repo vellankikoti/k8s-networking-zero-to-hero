@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: website-nodeport
+spec:
+  type: NodePort
+  externalTrafficPolicy: Local
+  selector:
+    app: website
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+      nodePort: 31100
