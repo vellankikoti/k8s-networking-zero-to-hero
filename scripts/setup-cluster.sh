@@ -17,9 +17,24 @@ if [ ${#MISSING[@]} -ne 0 ]; then
   exit 1
 fi
 
+# Auto-start Docker and auto-refresh docker group membership on Linux (no manual newgrp needed)
 if ! docker info >/dev/null 2>&1; then
-  echo "❌ Cannot connect to the Docker daemon."
-  echo "👉 Make sure Docker is running (sudo systemctl start docker) and your user has access (run: newgrp docker)."
+  if [ "$(uname -s)" = "Linux" ]; then
+    if command -v systemctl >/dev/null 2>&1 && ! sudo systemctl is-active --quiet docker; then
+      echo "🐳 Starting Docker daemon..."
+      sudo systemctl start docker
+    fi
+
+    if ! docker info >/dev/null 2>&1 && [ "${DOCKER_REEXEC:-0}" != "1" ]; then
+      echo "🔄 Refreshing docker group permissions automatically..."
+      sudo usermod -aG docker "$USER" >/dev/null 2>&1 || true
+      exec sudo -u "$USER" DOCKER_REEXEC=1 "$0" "$@"
+    fi
+  fi
+fi
+
+if ! docker info >/dev/null 2>&1; then
+  echo "❌ Still cannot connect to the Docker daemon. Check 'sudo systemctl status docker'."
   exit 1
 fi
 
