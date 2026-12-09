@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+OS=$(uname -s)
+ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
+
+echo "🔍 Detected OS: ${OS} | Architecture: ${ARCH}"
+
+if [ "${OS}" = "Darwin" ]; then
+  if ! command -v brew >/dev/null 2>&1; then
+    echo "❌ Homebrew is required on macOS. Install it from https://brew.sh and re-run."
+    exit 1
+  fi
+  echo "🍺 Installing missing tools via Homebrew..."
+  brew install kind kubectl helm cilium-cli hubble
+  echo "✅ macOS prerequisites installed. Make sure Docker Desktop (or OrbStack/Colima) is running."
+  exit 0
+fi
+
+if [ "${OS}" != "Linux" ]; then
+  echo "❌ Unsupported OS: ${OS}. Please install docker, kind, kubectl, helm, cilium, and hubble manually."
+  exit 1
+fi
+
+ADDED_DOCKER_GROUP=false
+
+# 1. Docker Engine
+if ! command -v docker >/dev/null 2>&1; then
+  echo "🐳 Installing Docker Engine..."
+  curl -fsSL https://get.docker.com | sudo sh
+  sudo systemctl enable --now docker
+else
+  echo "✅ docker already installed ($(docker --version))"
+fi
+
+if ! groups "$USER" | grep -q '\bdocker\b'; then
+  echo "👤 Adding ${USER} to the docker group..."
+  sudo usermod -aG docker "$USER"
+  ADDED_DOCKER_GROUP=true
+fi
+
+# 2. Kind
+if ! command -v kind >/dev/null 2>&1; then
+  echo "📦 Installing kind..."
+  curl -fsSLo /tmp/kind "https://kind.sigs.k8s.io/dl/v0.27.0/kind-linux-${ARCH}"
+  chmod +x /tmp/kind
+  sudo mv /tmp/kind /usr/local/bin/kind
+else
+  echo "✅ kind already installed ($(kind version))"
+fi
+
+# 3. kubectl
+if ! command -v kubectl >/dev/null 2>&1; then
+  echo "📦 Installing kubectl..."
+  KUBECTL_VERSION=$(curl -fsSL https://dl.k8s.io/release/stable.txt)
+  curl -fsSLo /tmp/kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${ARCH}/kubectl"
+  chmod +x /tmp/kubectl
+  sudo mv /tmp/kubectl /usr/local/bin/kubectl
+else
+  echo "✅ kubectl already installed ($(kubectl version --client --short 2>/dev/null || kubectl version --client | head -n1))"
+fi
+
+# 4. Helm
+if ! command -v helm >/dev/null 2>&1; then
+  echo "📦 Installing Helm..."
+  curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+else
+  echo "✅ helm already installed ($(helm version --short))"
+fi
+
+# 5. Cilium CLI
+if ! command -v cilium >/dev/null 2>&1; then
+  echo "🐝 Installing Cilium CLI..."
+  CILIUM_CLI_VERSION=$(curl -fsSL https://raw.githubusercontent.com/cilium/cilium-cli/main/stable.txt)
+  curl -fsSLo /tmp/cilium.tar.gz "https://github.com/cilium/cilium-cli/releases/download/${CILIUM_CLI_VERSION}/cilium-linux-${ARCH}.tar.gz"
+  sudo tar xzvfC /tmp/cilium.tar.gz /usr/local/bin
+  rm -f /tmp/cilium.tar.gz
+else
+  echo "✅ cilium already installed ($(cilium version --client | head -n1))"
+fi
+
+# 6. Hubble CLI
+if ! command -v hubble >/dev/null 2>&1; then
+  echo "🔭 Installing Hubble CLI..."
+  HUBBLE_VERSION=$(curl -fsSL https://raw.githubusercontent.com/cilium/hubble/master/stable.txt)
+  curl -fsSLo /tmp/hubble.tar.gz "https://github.com/cilium/hubble/releases/download/${HUBBLE_VERSION}/hubble-linux-${ARCH}.tar.gz"
+  sudo tar xzvfC /tmp/hubble.tar.gz /usr/local/bin
+  rm -f /tmp/hubble.tar.gz
+else
+  echo "✅ hubble already installed ($(hubble version | head -n1))"
+fi
+
+echo ""
+echo "🎉 All prerequisites are installed!"
+if [ "${ADDED_DOCKER_GROUP}" = true ]; then
+  echo "⚠️  You were just added to the 'docker' group. Run:"
+  echo "    newgrp docker"
+  echo "    ./scripts/setup-cluster.sh"
+else
+  echo "👉 Next step: run ./scripts/setup-cluster.sh"
+fi
