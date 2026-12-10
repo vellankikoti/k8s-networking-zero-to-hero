@@ -1,5 +1,5 @@
-# INCIDENT 2: "The menu page hangs, but every Pod is Running and Ready!"
-# (Two bugs hidden inside. Don't read the comments at the bottom until you've tried.)
+# INCIDENT 2: "The menu is down (connection refused), but every Pod is Running and Ready!"
+# (One sneaky bug hidden inside. Don't read the comment at the bottom until you've tried.)
 apiVersion: v1
 kind: Namespace
 metadata:

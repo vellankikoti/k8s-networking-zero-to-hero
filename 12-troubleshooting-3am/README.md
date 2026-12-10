@@ -1,79 +1,385 @@
-# Module 07: The 3 AM PagerDuty Fire Drill (Elite Troubleshooting Playbook)
+# Module 12 — 3 AM Troubleshooting: Real Incidents, Real Fixes
 
-It is 3:07 AM. PagerDuty screams: **"Checkout is DOWN! `storefront` cannot reach `checkout-svc`!"**
+> **Goal:** your phone rings at 3 AM. "Checkout is down!" This module gives you a **repeatable method** to debug any Kubernetes networking problem, then drops you into **three broken production scenarios** to fix yourself. Every tool you learned in Modules 00–11 comes together here.
 
-Junior engineers restart Pods and pray. **You** are going to trace the packet from DNS -> EndpointSlice -> eBPF Map -> Hubble Policy Verdict and fix both root causes in under 3 minutes.
-
----
-
-## Step 1: Break Production!
-```bash
-kubectl apply -f 07-3am-troubleshooting-war-stories/broken-prod-scenario.yaml
-kubectl -n prod-incident wait --for=condition=Ready pod/storefront --timeout=60s
-
-# Reproduce the outage:
-kubectl -n prod-incident exec storefront -- curl -s --max-time 3 http://checkout-svc || echo "OUTAGE CONFIRMED!"
-```
-
-## Step 2: Run the 5-Step Elite Platform Engineer Debugging Checklist
-
-1. **Check DNS first:**
-   ```bash
-   kubectl -n prod-incident exec storefront -- dig +short checkout-svc.prod-incident.svc.cluster.local
-   ```
-   DNS resolves to a ClusterIP! So DNS is healthy.
-
-2. **Check `EndpointSlices` (Are any Pods behind the Service?):**
-   ```bash
-   kubectl -n prod-incident get endpointslices -l kubernetes.io/service-name=checkout-svc
-   ```
-   **AHA! BUG #1 FOUND:** `ENDPOINTS` is `<none>`! The Service selector says `app: checkout`, while the Pods are labeled `app: checkout-api`. Fix it:
-   ```bash
-   kubectl -n prod-incident patch svc checkout-svc -p '{"spec":{"selector":{"app":"checkout-api"}}}'
-   kubectl -n prod-incident get endpointslices -l kubernetes.io/service-name=checkout-svc
-   ```
-
-3. **Retry the request—WAIT, IT STILL FAILS?!**
-   ```bash
-   kubectl -n prod-incident exec storefront -- curl -s --max-time 3 http://checkout-svc || echo "STILL BLOCKED!"
-   ```
-
-4. **Ask Hubble (Cilium's X-Ray Vision) WHY it dropped:**
-   ```bash
-   hubble observe -n prod-incident --verdict DROPPED --last 10
-   ```
-   **AHA! BUG #2 FOUND:** Hubble immediately reports `DROPPED (Policy denied)` from `prod-incident/storefront` -> `prod-incident/checkout-api`! Inspect the policy:
-   ```bash
-   kubectl -n prod-incident get cnp -o yaml
-   ```
-   Patch the policy to allow `role: storefront` (or delete `deny-storefront` if unintended):
-   ```bash
-   kubectl -n prod-incident delete cnp deny-storefront
-   ```
-
-5. **Confirm Production Is Restored:**
-   ```bash
-   kubectl -n prod-incident exec storefront -- curl -s http://checkout-svc | grep "<title>"
-   ```
-   `200 OK`! Go back to sleep like a hero.
+![Troubleshooting flow](../docs/images/troubleshooting-flow.svg)
 
 ---
 
-## Your Permanent Pocket Cheat Sheet
+## What you will learn
 
-| Symptom | First Command to Run |
-| :--- | :--- |
-| Service name won't resolve / high latency | `kubectl exec <pod> -- dig +short <svc>.<ns>.svc.cluster.local` & check `ndots:5` |
-| Connection refused / no route to backend | `kubectl get endpointslices -l kubernetes.io/service-name=<svc>` |
-| Verify Cilium eBPF Service LB map | `kubectl -n kube-system exec ds/cilium -- cilium-dbg service list` |
-| Mysterious timeout / silent packet drop | `hubble observe -n <ns> --verdict DROPPED -f` |
-| Inspect L7 HTTP errors without sidecars | `hubble observe -n <ns> --protocol http -f` |
-| Verify Linkerd mTLS & P99 latency | `linkerd viz edges deploy` & `linkerd viz stat deploy` |
-| Full cluster CNI health test | `cilium connectivity test` |
+- [ ] A step-by-step method that works for almost every networking incident
+- [ ] How to read curl's **exit codes** (they tell you which layer is broken)
+- [ ] How to find **empty endpoints**, **wrong ports**, **policy drops** and **DNS failures**
+- [ ] Using **Hubble** to turn "it doesn't work" into "this exact rule dropped this exact packet"
+- [ ] A one-page **cheat sheet** of commands
 
-### Clean Up the Entire Lab
+---
+
+## The method: walk the packet, layer by layer 🔦
+
+Don't guess. Follow the packet from the client to the app, and at each step ask one question:
+
+| # | Question | Command | If the answer is "no" |
+|---|---|---|---|
+| 1 | Does the **name** resolve? | `kubectl exec CLIENT -- nslookup SVC` | DNS problem → CoreDNS, egress policy to port 53 (Module 06) |
+| 2 | Does the **Service** exist with the right **port**? | `kubectl get svc SVC -o wide` | Typo in name/namespace/port |
+| 3 | Does it have **endpoints**? | `kubectl get endpointslices -l kubernetes.io/service-name=SVC` | Selector doesn't match Pod labels, or Pods not Ready (Module 05) |
+| 4 | Does **`targetPort`** match the port the app **listens on**? | `kubectl exec POD -- netstat -tlnp` (or `ss -tlnp`) | Fix `targetPort` |
+| 5 | Can you reach a **Pod IP directly**? | `kubectl exec CLIENT -- curl POD_IP:PORT` | Pod networking / policy problem |
+| 6 | Is anything **dropped**? | `hubble observe --verdict DROPPED --from-pod NS/CLIENT` | Read the drop reason → policy (Module 09) |
+| 7 | Is the **app** itself healthy? | `kubectl logs POD`, `kubectl exec POD -- curl localhost:PORT` | App bug, not network |
+
+### curl exit codes are a free diagnosis
+
+| Exit code | Message | What it usually means |
+|---|---|---|
+| **6** | Could not resolve host | **DNS**: name wrong, CoreDNS unreachable, egress policy blocks port 53 |
+| **7** | Failed to connect / Connection refused | Reached an IP that **actively refused**: no endpoints behind a Service, or nothing listening on `targetPort` |
+| **28** | Operation timed out | Packets **silently dropped**: network policy, routing, firewall |
+| **52** | Empty reply from server | Connected, but the server closed without answering (crash, protocol mismatch, mesh/TLS mismatch) |
+| **56** | Recv failure: Connection reset | Connection killed mid-way (proxy, policy, app crash) |
+| HTTP **403** | | L7 policy (Cilium/Linkerd), authz |
+| HTTP **503** | | Proxy has no healthy upstream / circuit breaker |
+| HTTP **504** | | Proxy timeout: the backend is too slow |
+
+Always use: `curl -sS -m 3 -o /dev/null -w "%{http_code}\n" URL; echo "exit=$?"`.
+
+---
+
+## Before you start
+
+You need the cluster from Module 00 and the Hubble port-forward (`cilium hubble port-forward &`). Each incident lives in its own namespace.
+
+> 🙈 **Don't read the YAML files first.** Deploy, observe the symptoms, and investigate with the method. Solutions are in collapsible sections.
+
+---
+
+## 🚨 Incident 1 — "Checkout is down!"
+
 ```bash
-./scripts/cleanup-all.sh
+kubectl apply -f 12-troubleshooting-3am/incident-1-checkout-down.yaml
+kubectl -n prod-incident rollout status deploy/checkout-api
+kubectl -n prod-incident wait --for=condition=Ready pod/storefront
 ```
 
-Congratulations—you have gone from **Zero to Hero** in Kubernetes Networking with Cilium eBPF, Emissary-ingress, and Linkerd!
+**The report:** "The storefront can't reach the checkout service. All Pods are green. Nobody changed anything (they say)."
+
+Reproduce it:
+
+```bash
+kubectl -n prod-incident exec storefront -- curl -sS -m 3 http://checkout-svc; echo "exit=$?"
+```
+
+```text
+curl: (7) Failed to connect to checkout-svc port 80 after 2 ms: Could not connect to server
+exit=7
+```
+
+Exit code **7**, instantly: the name resolved (not DNS) and something **refused** the connection. Walk the steps.
+
+<details>
+<summary><b>💡 Hint 1</b></summary>
+
+```bash
+kubectl -n prod-incident get pods --show-labels
+kubectl -n prod-incident get svc checkout-svc -o wide
+kubectl -n prod-incident get endpointslices
+```
+
+Compare the Service's **SELECTOR** with the Pods' **labels**.
+
+</details>
+
+<details>
+<summary><b>✅ Root cause #1 and fix</b></summary>
+
+```text
+NAME           TYPE        CLUSTER-IP     PORT(S)   SELECTOR
+checkout-svc   ClusterIP   10.96.31.8     80/TCP    app=checkout
+
+NAME                 ADDRESSTYPE   PORTS     ENDPOINTS   AGE
+checkout-svc-x7k2p   IPv4          <unset>   <unset>     1m
+```
+
+The Service selects `app=checkout`, but the Pods are labeled `app=checkout-api`. **No endpoints** → Cilium has a Service with zero backends → the connection is refused immediately.
+
+```bash
+kubectl -n prod-incident patch svc checkout-svc -p '{"spec":{"selector":{"app":"checkout-api"}}}'
+kubectl -n prod-incident get endpointslices
+```
+
+The EndpointSlice now lists 2 Pod IPs.
+
+</details>
+
+Try again:
+
+```bash
+kubectl -n prod-incident exec storefront -- curl -sS -m 3 http://checkout-svc; echo "exit=$?"
+```
+
+```text
+curl: (28) Connection timed out after 3002 milliseconds
+exit=28
+```
+
+Progress! But a **different** error: now it's a **timeout** (28). Something is silently dropping packets. There was a second bug.
+
+<details>
+<summary><b>💡 Hint 2</b></summary>
+
+```bash
+hubble observe --namespace prod-incident --verdict DROPPED --last 5
+kubectl -n prod-incident get networkpolicy,ciliumnetworkpolicy
+```
+
+</details>
+
+<details>
+<summary><b>✅ Root cause #2 and fix</b></summary>
+
+```text
+prod-incident/storefront:41820 (ID:...) <> prod-incident/checkout-api-...:80 (ID:...) Policy denied DROPPED (TCP Flags: SYN)
+```
+
+```bash
+kubectl -n prod-incident get cnp deny-storefront -o yaml
+```
+
+The policy `deny-storefront` selects the checkout Pods and only allows ingress from `role: internal-batch-only`. The storefront has `role: storefront` → dropped.
+
+Fix it properly: allow the storefront (or, as the incident's quick fix, delete the bad policy):
+
+```bash
+kubectl -n prod-incident delete cnp deny-storefront
+kubectl -n prod-incident exec storefront -- curl -sS -m 3 -o /dev/null -w "%{http_code}\n" http://checkout-svc
+```
+
+```text
+200
+```
+
+</details>
+
+**Lesson:** one symptom ("checkout down") can hide **several** causes. The error **changing** (7 → 28) is a sign of progress, not failure. The exit code told you which layer to look at each time.
+
+---
+
+## 🚨 Incident 2 — "The menu is down, but every Pod is Running and Ready!"
+
+```bash
+kubectl apply -f 12-troubleshooting-3am/incident-2-menu-down.yaml
+kubectl -n incident-2 rollout status deploy/menu
+kubectl -n incident-2 wait --for=condition=Ready pod/customer
+kubectl -n incident-2 exec customer -- curl -sS -m 3 http://menu; echo "exit=$?"
+```
+
+```text
+curl: (7) Failed to connect to menu port 80 after 1 ms: Could not connect to server
+exit=7
+```
+
+This time the endpoints look fine:
+
+```bash
+kubectl -n incident-2 get endpointslices -l kubernetes.io/service-name=menu
+```
+
+```text
+NAME         ADDRESSTYPE   PORTS   ENDPOINTS                   AGE
+menu-4hq9z   IPv4          8080    10.244.1.51,10.244.2.207    1m
+```
+
+<details>
+<summary><b>💡 Hint</b></summary>
+
+Look at the **PORTS** column above. Then ask the Pod which port it really listens on, and call a Pod IP directly:
+
+```bash
+POD_IP=$(kubectl -n incident-2 get pod -l app=menu -o jsonpath='{.items[0].status.podIP}')
+kubectl -n incident-2 exec customer -- curl -sS -m 3 -o /dev/null -w "%{http_code}\n" http://$POD_IP:80
+kubectl -n incident-2 exec customer -- curl -sS -m 3 http://$POD_IP:8080; echo "exit=$?"
+```
+
+</details>
+
+<details>
+<summary><b>✅ Root cause and fix</b></summary>
+
+```text
+200
+curl: (7) Failed to connect to 10.244.1.51 port 8080 ...
+```
+
+The Service sends traffic to **`targetPort: 8080`**, but nginx listens on **80**. The Pods are perfectly healthy (no readiness probe checks port 8080), the endpoints exist, and every request is refused by the Pod's kernel because nothing listens on 8080.
+
+```bash
+kubectl -n incident-2 patch svc menu --type=json \
+  -p '[{"op":"replace","path":"/spec/ports/0/targetPort","value":80}]'
+kubectl -n incident-2 exec customer -- curl -sS -m 3 -o /dev/null -w "%{http_code}\n" http://menu
+```
+
+```text
+200
+```
+
+**Prevent it:** use **named ports** (`containerPort: 80` with `name: http`, and `targetPort: http` in the Service), and give Pods a **readiness probe** on the real port — then a wrong port would show up as `0/1 Ready` instead of hiding.
+
+</details>
+
+**Lesson:** "Running and Ready" only means what your probes check. Exit **7** with **non-empty endpoints** = wrong `targetPort` (or the app isn't listening).
+
+---
+
+## 🚨 Incident 3 — "Nothing works by NAME. IPs work fine!"
+
+```bash
+kubectl apply -f 12-troubleshooting-3am/incident-3-dns-blackout.yaml
+kubectl -n incident-3 rollout status deploy/payments
+kubectl -n incident-3 wait --for=condition=Ready pod/shop
+```
+
+The shop calls payments by name, then by IP:
+
+```bash
+kubectl -n incident-3 exec shop -- curl -sS -m 5 http://payments; echo "exit=$?"
+PAY_IP=$(kubectl -n incident-3 get svc payments -o jsonpath='{.spec.clusterIP}')
+kubectl -n incident-3 exec shop -- curl -sS -m 5 -o /dev/null -w "%{http_code}\n" http://$PAY_IP
+```
+
+```text
+curl: (6) Could not resolve host: payments
+exit=6
+200
+```
+
+Exit **6** → DNS. But CoreDNS is fine for everyone else:
+
+```bash
+kubectl run dns-check --rm -it --restart=Never --image=nicolaka/netshoot -- nslookup kubernetes.default
+```
+
+<details>
+<summary><b>💡 Hint</b></summary>
+
+```bash
+hubble observe --namespace incident-3 --verdict DROPPED --last 5
+kubectl -n incident-3 get networkpolicy -o yaml
+```
+
+</details>
+
+<details>
+<summary><b>✅ Root cause and fix</b></summary>
+
+```text
+incident-3/shop:44120 (ID:...) <> kube-system/coredns-...:53 (ID:...) policy-verdict:none EGRESS DENIED (UDP)
+incident-3/shop:44120 (ID:...) <> kube-system/coredns-...:53 (ID:...) Policy denied DROPPED (UDP)
+```
+
+The "security hardening" policy `shop-egress-lockdown` turned on **egress** filtering for the shop and allowed **only** TCP/80 to payments. DNS queries to CoreDNS (UDP/TCP 53, in `kube-system`) are now **denied**. Calls by IP don't need DNS, so they keep working, which makes this bug very confusing.
+
+Fix: add an egress rule for DNS ([`solutions/incident-3-allow-dns.yaml`](./solutions/incident-3-allow-dns.yaml)). Policies are additive, so the new one just adds DNS:
+
+```bash
+kubectl apply -f 12-troubleshooting-3am/solutions/incident-3-allow-dns.yaml
+kubectl -n incident-3 exec shop -- curl -sS -m 5 -o /dev/null -w "%{http_code}\n" http://payments
+```
+
+```text
+200
+```
+
+</details>
+
+**Lesson:** whenever you add **any** egress policy, **always** allow DNS. "Works by IP, not by name" = DNS, every time.
+
+---
+
+## Clean up
+
+```bash
+kubectl delete ns prod-incident incident-2 incident-3
+```
+
+---
+
+## 🗂️ The 3 AM cheat sheet
+
+### "Is it DNS?"
+
+```bash
+kubectl exec POD -- cat /etc/resolv.conf
+kubectl exec POD -- nslookup SVC.NAMESPACE
+kubectl -n kube-system get pods -l k8s-app=kube-dns
+hubble observe --protocol dns --from-pod NS/POD --last 20
+```
+
+### Services and endpoints
+
+```bash
+kubectl get svc SVC -o wide                                  # selector, ports
+kubectl get endpointslices -l kubernetes.io/service-name=SVC # who's behind it
+kubectl get pods -l KEY=VALUE -o wide                        # do labels match?
+kubectl describe pod POD | grep -A5 Readiness                # why not Ready?
+```
+
+### Pod networking
+
+```bash
+kubectl exec POD -- ip addr; kubectl exec POD -- ip route
+kubectl exec POD -- ss -tlnp                                 # what is listening?
+kubectl debug POD -it --image=nicolaka/netshoot --target=CONTAINER   # tools in any Pod
+kubectl -n NS debug POD --profile=netadmin --image=nicolaka/netshoot --target=CONTAINER -- tcpdump -i eth0 -nn
+```
+
+### Cilium and Hubble
+
+```bash
+cilium status
+hubble observe --verdict DROPPED --last 50
+hubble observe --from-pod NS/A --to-pod NS/B --follow
+kubectl get networkpolicy,cnp,ccnp -A
+kubectl -n kube-system exec ds/cilium -c cilium-agent -- cilium-dbg service list
+kubectl -n kube-system exec ds/cilium -c cilium-agent -- cilium-dbg endpoint list
+kubectl -n kube-system exec ds/cilium -c cilium-agent -- cilium-dbg bpf ipcache get IP
+cilium connectivity test                                     # full self-test (slow)
+```
+
+### Ingress and mesh
+
+```bash
+kubectl -n emissary port-forward deploy/emissary-ingress 8877 &   # then /ambassador/v0/diag/
+linkerd check; linkerd viz stat deploy -n NS; linkerd viz tap deploy/X -n NS
+linkerd viz edges deploy -n NS                                     # is it mTLS?
+```
+
+### Symptom → most likely cause
+
+| Symptom | Most likely cause | Module |
+|---|---|---|
+| Pods stuck `ContainerCreating`, nodes `NotReady` | CNI not installed / Cilium not ready | 00 |
+| Works by IP, not by name | DNS / egress policy missing port 53 | 06, 09 |
+| Exit 7, empty endpoints | Selector/label mismatch, Pods not Ready | 05 |
+| Exit 7, endpoints exist | Wrong `targetPort` / app not listening | 05 |
+| Exit 28 timeouts | Network policy drop (check Hubble) | 09 |
+| Works after Pod restart, breaks later | Hard-coded Pod IP | 04 |
+| Some requests fail during rollout | No readiness probe / single replica | 05 |
+| App sees node IP instead of client IP | `externalTrafficPolicy: Cluster` SNAT | 05 |
+| NodePort works on some nodes only | `externalTrafficPolicy: Local` without Pods there | 05 |
+| Large requests hang, small ones work | MTU (VXLAN overhead) | 03 |
+| `404` from `server: envoy` | No matching Emissary Mapping/Host | 10 |
+| `403` from a proxy | Cilium L7 policy or Linkerd authorization | 09, 11 |
+| `503`/`504` from a proxy | No healthy upstream / timeout / circuit breaker | 10, 11 |
+
+---
+
+## ✅ Recap
+
+- Follow the packet: **DNS → Service → endpoints → targetPort → Pod IP → policy → app**.
+- The curl **exit code** points to the broken layer: **6** DNS, **7** refused (endpoints/port), **28** dropped (policy/routing).
+- **Hubble** turns silent drops into explicit `Policy denied DROPPED` lines with source and destination.
+- Fix one thing at a time and re-test: a **changing** error means progress.
+
+🎓 **Congratulations!** You've gone from "what is a network namespace?" to debugging production incidents with eBPF, Hubble, an API gateway and a service mesh. Go back to the [course home](../README.md) for the full map, and re-run any module whenever you want to touch it again.

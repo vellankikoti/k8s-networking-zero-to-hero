@@ -63,4 +63,4 @@ spec:
   containers:
     - name: netshoot
       image: nicolaka/netshoot
-      command: ["sleep", "3600"]
+      command: ["sleep", "infinity"]

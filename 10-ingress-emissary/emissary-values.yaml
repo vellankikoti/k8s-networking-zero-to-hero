@@ -1,0 +1,17 @@
+# Helm values for Emissary-ingress 4.2.0 used in Module 10.
+# - 2 replicas of the Envoy-based gateway (so we can see per-replica limits)
+# - Service type LoadBalancer: gets an EXTERNAL-IP from Cilium LB IPAM (Module 05)
+# - fixed nodePorts 31211/31443, which kind-config.yaml maps to your laptop
+#   (so http://localhost:31211 works on every OS)
+replicaCount: 2
+service:
+  type: LoadBalancer
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+      nodePort: 31211
+    - name: https
+      port: 443
+      targetPort: 8443
+      nodePort: 31443

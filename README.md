@@ -1,49 +1,166 @@
-# Kubernetes Networking: Zero to Hero (Cilium eBPF, Emissary-ingress & Linkerd)
+# Kubernetes Networking: Zero to Hero 🚀
 
-Welcome to the **Zero-to-Hero Kubernetes Networking** hands-on repository!
+### A hands-on master class: from `eth0` to eBPF, Services, Hubble, Emissary and Linkerd
 
-Most engineers can run `kubectl apply -f deployment.yaml`. Very few truly understand **what happens inside the Linux kernel when a packet leaves Pod A, crosses a node, hits a Service, gets inspected by eBPF, passes through Emissary-ingress, and gets encrypted by Linkerd mTLS**. Mastering this layer is what turns a good engineer into a **Senior Platform Engineer or Cloud Architect**.
+> **Who is this for?** Anyone who wants to *really* understand Kubernetes networking, starting from **zero networking knowledge**. Every concept is explained in simple English with real-life examples (mostly pizza 🍕), and **every single concept is something you run, break and fix yourself** on a real multi-node cluster on your laptop.
 
-This lab modernizes the classic Kubernetes Networking 101 journey for **2026**—running on **Kubernetes 1.37**, **Cilium 1.20+ (eBPF)**, **Hubble**, **Emissary-ingress v4.2.0 (Envoy 1.40)**, and **Linkerd 2.20 (`edge-26.x`)**—with simple English, funny real-world analogies, deep Linux kernel explanations, and hands-on labs you can run right on your laptop.
-
----
-
-## Learning Roadmap
-
-| Module | Topic | What You Will Master |
-| :--- | :--- | :--- |
-| **[00-setup](./00-setup/README.md)** | Multi-Node Lab Setup | Spin up a 3-node Kind cluster with **no default CNI** and **no `kube-proxy`**, plus Cilium 1.20 + Hubble. |
-| **[01-cilium-ebpf-kernel-deep-dive](./01-cilium-ebpf-kernel-deep-dive/README.md)** | Pod Networking & Linux Kernel eBPF | Network namespaces, `veth`/`netkit`, eBPF Verifier & JIT, XDP/TC/Socket hooks, BPF maps, and cross-node VXLAN/Geneve. |
-| **[02-services-and-ebpf-loadbalancing](./02-services-and-ebpf-loadbalancing/README.md)** | Services & Killing `kube-proxy` | Why `iptables` collapses at scale ($O(n)$) vs. Cilium eBPF Socket-Level Load Balancing ($O(1)$), `EndpointSlice`, and `cilium-dbg`. |
-| **[03-coredns-statefulsets-ndots](./03-coredns-statefulsets-ndots/README.md)** | CoreDNS, Headless Services & `ndots:5` | Cluster DNS resolution, StatefulSets with stable DNS identities, and solving the infamous `ndots:5` DNS storm. |
-| **[04-cilium-observability-hubble-security](./04-cilium-observability-hubble-security/README.md)** | Why Cilium Is the Observability Expert | Kernel ring buffers, Hubble L3/L4/L7 & DNS visibility without sidecars, L7 `CiliumNetworkPolicy` lockdown, and Tetragon. |
-| **[05-external-access-emissary-ingress](./05-external-access-emissary-ingress/README.md)** | External Access & Emissary-ingress v4.2 | NodePort, `externalTrafficPolicy: Local` vs `Cluster`, and Emissary-ingress v4.2.0 (`Listener`, `Mapping`, and `Ingress`). |
-| **[06-service-mesh-linkerd-with-cilium](./06-service-mesh-linkerd-with-cilium/README.md)** | Linkerd 2.20 Proxy + Cilium Coexistence | Running Linkerd mTLS alongside Cilium eBPF (including the critical `socketLB.hostNamespaceOnly=true` production gotcha!). |
-| **[07-3am-troubleshooting-war-stories](./07-3am-troubleshooting-war-stories/README.md)** | 3 AM PagerDuty Fire Drill | Debug a broken production stack live using Hubble, `cilium-dbg`, `dig`, and `nicolaka/netshoot`. |
+![The big picture](docs/images/big-picture.svg)
 
 ---
 
-## Quick Start (2 Minutes)
+## Why this course?
 
-Prerequisites: `docker`, `kind`, `kubectl`, `helm`, `cilium` CLI, `hubble` CLI, and `linkerd` CLI.
+Most people can `kubectl apply` a Deployment. Very few can answer:
+
+- What *is* a Pod's `eth0`, and where does the other end of the cable go?
+- How does a packet get from a Pod on node 1 to a Pod on node 2?
+- Why does my app break when a Pod restarts, and how does a **Service** fix it?
+- Where does a Service IP live? (Spoiler: nowhere. You'll prove it.)
+- What happens to traffic during a Pod failure with **1 replica vs 3 replicas**?
+- How does **eBPF** let you see, count, change and drop packets **inside the kernel**?
+- How do I see **every request** in my cluster, and **why** one was dropped?
+- What does an **ingress / API gateway** add? What does a **service mesh** add?
+- It's 3 AM and checkout is down. **Where do I start?**
+
+By the end, you'll answer all of these **from experience**, not from memory.
+
+---
+
+## 🗺️ The course map
+
+![Course map](docs/images/course-map.svg)
+
+| # | Module | You will... | Time |
+|---|---|---|---|
+| 00 | [**Build your lab**](./00-setup/README.md) | Create a 3-node **kind** cluster with **no CNI and no kube-proxy**, see why nodes are `NotReady`, install **Cilium** step by step | 30 min |
+| 01 | [**Linux networking by hand**](./01-linux-networking/README.md) | Build "Pod networking" yourself with namespaces, **veth** cables, a **bridge**, a gateway and **NAT** | 45 min |
+| 02 | [**Pod networking**](./02-pod-networking/README.md) | Create Pods, check their IPs, follow the cable from `eth0` to the node, meet the **pause** container, see what the **CNI** does | 45 min |
+| 03 | [**Pod to Pod**](./03-pod-to-pod/README.md) | Trace traffic on the same node and across nodes, capture the **VXLAN** envelope, discover **MTU** | 45 min |
+| 04 | [**Why Pod IPs break**](./04-why-pod-ips-break/README.md) | Hard-code a Pod IP and **watch it fail**: Pod deleted, Pod restarted, scaled, IP reused, node lost | 30 min |
+| 05 | [**Services**](./05-services/README.md) | Fix it all with a **Service**: EndpointSlices, eBPF load balancing, **1 vs 3 replicas**, readiness, **ClusterIP, NodePort, LoadBalancer, ExternalName, Headless** | 60 min |
+| 06 | [**DNS**](./06-dns-coredns/README.md) | CoreDNS, `resolv.conf`, the **ndots:5** trap, headless Services, **StatefulSet** names | 40 min |
+| 07 | [**eBPF mastery**](./07-ebpf-mastery/README.md) | How eBPF works, explore Cilium's programs and maps, **write and attach your own XDP program**, meet the **verifier**, **bpftrace**, **Tetragon** | 75 min |
+| 08 | [**Observability**](./08-observability-hubble/README.md) | **Hubble** CLI and UI, **L7 HTTP/DNS visibility**, Prometheus + **Grafana** dashboards | 45 min |
+| 09 | [**Network policy**](./09-network-policy/README.md) | Zero trust: default deny, allow by label, **L7 HTTP rules**, **egress by DNS name** | 45 min |
+| 10 | [**Ingress with Emissary**](./10-ingress-emissary/README.md) | 14 scenarios: path/host/header routing, **canary**, rewrites, **timeouts, retries, circuit breakers**, CORS, sticky sessions, **TLS** | 75 min |
+| 11 | [**Service mesh with Linkerd**](./11-service-mesh-linkerd/README.md) | **Sniff plaintext, then mTLS**, golden metrics, traffic splits, retries, **authorization**, rate limits, failure accrual | 75 min |
+| 12 | [**3 AM troubleshooting**](./12-troubleshooting-3am/README.md) | A step-by-step debugging method and **3 broken production incidents** to fix yourself | 45 min |
+
+**Do the modules in order.** Each one builds on the apps and ideas of the previous ones.
+
+---
+
+## 🧰 What you need
+
+| | Minimum | Recommended |
+|---|---|---|
+| CPU / RAM | 4 cores / 8 GB | 8 cores / 16 GB (Modules 10–11 run many Pods) |
+| Disk | 20 GB free | 30 GB |
+| OS | Linux, macOS, or Windows with WSL2 | Linux or macOS |
+| Docker | Docker Engine or Docker Desktop | Docker Desktop: give it 8 GB+ RAM |
+
+Tools (installed by [`scripts/install-prereqs.sh`](./scripts/install-prereqs.sh), or see [Module 00](./00-setup/README.md)): `docker`, `kind`, `kubectl`, `helm`, `cilium` CLI, `hubble` CLI, `linkerd` CLI.
+
+### Tested versions
+
+| Component | Version |
+|---|---|
+| kind / Kubernetes | v0.33.0 / v1.37 |
+| Cilium (CNI, kube-proxy replacement, Hubble) | 1.20.3 |
+| Emissary-ingress | 4.2.0 |
+| Linkerd | edge-26.12.1 (+ Gateway API v1.6.1) |
+| Tetragon | 1.8.0 |
+
+---
+
+## ⚡ Quick start
 
 ```bash
-# 1. Spin up the 3-node cluster with Cilium eBPF + Hubble
-./scripts/setup-cluster.sh
+git clone https://github.com/vellankikoti/k8s-networking-zero-to-hero.git
+cd k8s-networking-zero-to-hero
 
-# 2. Verify all 3 nodes are Ready and Cilium is healthy
+./scripts/install-prereqs.sh     # optional: installs the CLIs
+./scripts/setup-cluster.sh       # kind cluster + Cilium + Hubble + LoadBalancer IP pool
+
 kubectl get nodes
 cilium status
 ```
 
-Then start with **[Module 00: Setup](./00-setup/README.md)** and work your way through **Module 07**!
+> 💡 The script is a shortcut. **Module 00 walks you through the same steps by hand** and explains every flag. Do it at least once!
+
+When you're done (or want to start over):
+
+```bash
+./scripts/cleanup-all.sh
+```
 
 ---
 
-## Push This Repo to Your Own GitHub
+## 📖 How to use this course
 
-```bash
-git remote add origin https://github.com/<YOUR-USERNAME>/k8s-networking-zero-to-hero.git
-git branch -M main
-git push -u origin main
+- **Type the commands yourself.** Copy-paste is fine, but read each command first. Every command block is meant to be run from the **repository root**.
+- **Compare with the expected output.** Your IPs, Pod names and random suffixes will differ. Shapes and numbers (how many queries, how many failures) should match.
+- **Break things on purpose.** Each module has "💥" steps. That's where the learning happens.
+- **Watch with Hubble.** From Module 03 on, keep `cilium hubble port-forward &` running and a terminal with `hubble observe --follow`.
+- **Do the quizzes** at the end of each module (answers are hidden in a click-to-open section).
+- **Stuck?** Each module has a troubleshooting section, and [Module 12](./12-troubleshooting-3am/README.md) has a full cheat sheet.
+
+### Legend
+
+| Icon | Meaning |
+|---|---|
+| 🍕 | The real-life story behind a concept |
+| 💥 | Break something on purpose |
+| ⚠️ | Gotcha that bites people in production |
+| 💡 | Tip |
+| 🧠 | Deeper explanation / quiz |
+
+---
+
+## 🏗️ The lab cluster
+
+![kind cluster](docs/images/kind-cluster.svg)
+
+| Thing | Value |
+|---|---|
+| Cluster name | `k8s-net-hero` |
+| Nodes | 1 control-plane + 2 workers (each node is a Docker container) |
+| Pod network | `10.244.0.0/16` (each node gets a `/24`) |
+| Service network | `10.96.0.0/16` |
+| CNI | Cilium, VXLAN tunnel, **no kube-proxy** (eBPF does Services) |
+| Ports on your laptop | `31100` (Module 05 NodePort), `31211` / `31443` (Module 10 ingress HTTP/HTTPS) |
+| External IPs | Cilium LB IPAM pool on the Docker `kind` network (`x.y.255.200–250`) |
+
+---
+
+## 📁 Repository layout
+
+```text
+.
+├── 00-setup/                  kind config + step-by-step cluster/Cilium install
+├── 01-linux-networking/       namespaces, veth, bridge, NAT by hand
+├── 02-pod-networking/         Pods, eth0, IPs, the pause container, CNI
+├── 03-pod-to-pod/             same-node and cross-node (VXLAN) traffic
+├── 04-why-pod-ips-break/      the kitchen + pizza-shop apps, failure scenarios
+├── 05-services/               all Service types, readiness, LB IPAM
+├── 06-dns-coredns/            CoreDNS, ndots, headless, StatefulSets
+├── 07-ebpf-mastery/labs/      XDP program, verifier demo, bpftrace, Tetragon
+├── 08-observability-hubble/   Hubble, L7 visibility, Prometheus/Grafana
+├── 09-network-policy/         default deny, L7 and FQDN policies
+├── 10-ingress-emissary/       14 Emissary scenarios + Helm values
+├── 11-service-mesh-linkerd/   mTLS, splits, retries, authz, rate limit
+├── 12-troubleshooting-3am/    3 broken incidents + solutions
+├── docs/images/               all architecture diagrams (SVG)
+├── docs/diagrams/             the diagram generator and its layout checker
+└── scripts/                   install, setup, cleanup
 ```
+
+The diagrams are generated from code: `python3 docs/diagrams/build.py` rebuilds them, and `node docs/diagrams/check.js` (needs Playwright) checks that no text overlaps or leaves its box.
+
+---
+
+## 🤝 Contributing
+
+Found a typo, an outdated version, or an output that looks different on your machine? Open an issue or a pull request. Improvements to explanations and new "💥 break it" scenarios are very welcome.
+
+Happy packet hunting! 🕵️‍♀️📦
