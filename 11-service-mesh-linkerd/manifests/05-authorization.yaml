@@ -1,0 +1,40 @@
+# Zero-trust kitchen: ONLY the "customer" identity may talk to the chef.
+#  Server                 -> "this is the chef's HTTP port (8080)"
+#  MeshTLSAuthentication  -> "who is allowed": the customer ServiceAccount
+#  AuthorizationPolicy    -> glue: "on that Server, require that authentication"
+# Once a Server exists, any client NOT authorized gets HTTP 403 (or a reset).
+apiVersion: policy.linkerd.io/v1beta3
+kind: Server
+metadata:
+  name: chef-http
+  namespace: food-court
+spec:
+  podSelector:
+    matchLabels:
+      app: chef
+  port: 8080
+  proxyProtocol: HTTP/1
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: MeshTLSAuthentication
+metadata:
+  name: only-customers
+  namespace: food-court
+spec:
+  identities:
+    - "customer.food-court.serviceaccount.identity.linkerd.cluster.local"
+---
+apiVersion: policy.linkerd.io/v1alpha1
+kind: AuthorizationPolicy
+metadata:
+  name: chef-allow-customers
+  namespace: food-court
+spec:
+  targetRef:
+    group: policy.linkerd.io
+    kind: Server
+    name: chef-http
+  requiredAuthenticationRefs:
+    - name: only-customers
+      kind: MeshTLSAuthentication
+      group: policy.linkerd.io

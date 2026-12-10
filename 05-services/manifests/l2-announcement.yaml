@@ -1,0 +1,16 @@
+# Tell Cilium to "shout" (ARP) for LoadBalancer IPs on the nodes' eth0,
+# so anything on the Docker 'kind' network (including your Linux laptop)
+# can reach them. Only worker nodes announce.
+apiVersion: cilium.io/v2alpha1
+kind: CiliumL2AnnouncementPolicy
+metadata:
+  name: kind-l2
+spec:
+  loadBalancerIPs: true
+  externalIPs: true
+  interfaces:
+    - ^eth[0-9]+
+  nodeSelector:
+    matchExpressions:
+      - key: node-role.kubernetes.io/control-plane
+        operator: DoesNotExist

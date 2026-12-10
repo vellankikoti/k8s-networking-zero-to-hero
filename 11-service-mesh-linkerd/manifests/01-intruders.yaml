@@ -1,0 +1,33 @@
+# Two troublemakers for the authorization lab:
+#   food-critic : meshed (has a Linkerd proxy) but uses a DIFFERENT identity
+#   raccoon     : NOT meshed at all (no proxy, no identity, plain text)
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: food-critic, namespace: food-court}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: food-critic
+  namespace: food-court
+  labels: {app: food-critic}
+spec:
+  serviceAccountName: food-critic
+  containers:
+    - name: netshoot
+      image: nicolaka/netshoot
+      command: ["sleep", "infinity"]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: raccoon
+  namespace: food-court
+  labels: {app: raccoon}
+  annotations:
+    linkerd.io/inject: disabled
+spec:
+  containers:
+    - name: netshoot
+      image: nicolaka/netshoot
+      command: ["sleep", "infinity"]

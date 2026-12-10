@@ -1,0 +1,34 @@
+# Your eBPF workbench: a privileged Pod that shares the NODE's network
+# namespace (hostNetwork) and process list (hostPID).
+# We reuse the Cilium image because it already ships clang + bpftool.
+# It runs on node "worker", next to pod-a and pod-b.
+#
+# ⚠️  Lab only. Never run privileged host Pods like this in production.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ebpf-lab
+  namespace: kube-system
+spec:
+  nodeSelector:
+    kubernetes.io/hostname: k8s-net-hero-worker
+  hostNetwork: true
+  hostPID: true
+  containers:
+    - name: lab
+      image: quay.io/cilium/cilium:v1.20.3
+      command: ["sleep", "infinity"]
+      securityContext:
+        privileged: true
+      volumeMounts:
+        - name: bpffs
+          mountPath: /sys/fs/bpf
+        - name: debugfs
+          mountPath: /sys/kernel/debug
+  volumes:
+    - name: bpffs
+      hostPath:
+        path: /sys/fs/bpf
+    - name: debugfs
+      hostPath:
+        path: /sys/kernel/debug

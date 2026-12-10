@@ -1,0 +1,12 @@
+# Step 1 of zero trust: "nobody gets in unless invited".
+# podSelector: {} selects EVERY Pod in the namespace; an Ingress policy with
+# no rules means NO incoming traffic is allowed to them.
+# (Standard Kubernetes NetworkPolicy: works with any policy-capable CNI.)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress

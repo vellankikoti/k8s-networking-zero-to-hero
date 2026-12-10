@@ -1,0 +1,23 @@
+# Sticky sessions: the same "x-user" header always lands on the same Pod
+# (consistent hashing). Normal round-robin would spread you across Pods.
+# Note: load_balancer needs Emissary to route to Pod IPs directly, so we
+# tell it to use the endpoint resolver (it watches EndpointSlices itself).
+apiVersion: getambassador.io/v3alpha1
+kind: KubernetesEndpointResolver
+metadata:
+  name: endpoint
+  namespace: emissary
+---
+apiVersion: getambassador.io/v3alpha1
+kind: Mapping
+metadata:
+  name: menu-sticky
+  namespace: pizza
+spec:
+  hostname: "*"
+  prefix: /sticky/
+  service: menu-v1.pizza:80
+  resolver: endpoint
+  load_balancer:
+    policy: ring_hash
+    header: x-user

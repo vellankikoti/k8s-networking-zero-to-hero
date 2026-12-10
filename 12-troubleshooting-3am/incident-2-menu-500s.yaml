@@ -1,0 +1,48 @@
+# INCIDENT 2: "The menu page hangs, but every Pod is Running and Ready!"
+# (Two bugs hidden inside. Don't read the comments at the bottom until you've tried.)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: incident-2
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu
+  namespace: incident-2
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: menu}
+  template:
+    metadata:
+      labels: {app: menu}
+    spec:
+      containers:
+        - name: web
+          image: nginx:alpine
+          ports:
+            - containerPort: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: menu
+  namespace: incident-2
+spec:
+  selector: {app: menu}
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: customer
+  namespace: incident-2
+spec:
+  containers:
+    - name: netshoot
+      image: nicolaka/netshoot
+      command: ["sleep", "infinity"]
+# Spoiler: Service targetPort 8080, but nginx listens on 80.

@@ -1,0 +1,24 @@
+# VIP customers (header "x-vip: true") ALWAYS get the new waiter-v2.
+# Everybody else follows the normal rule (the canary split, if applied, or v1).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: waiter-vip
+  namespace: food-court
+spec:
+  parentRefs:
+    - name: waiter
+      kind: Service
+      group: ""
+      port: 80
+  rules:
+    - matches:
+        - headers:
+            - name: x-vip
+              value: "true"
+      backendRefs:
+        - name: waiter-v2
+          port: 80
+    - backendRefs:
+        - name: waiter
+          port: 80

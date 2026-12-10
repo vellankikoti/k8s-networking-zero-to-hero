@@ -13,12 +13,17 @@ if [ "${OS}" = "Darwin" ]; then
   fi
   echo "🍺 Installing missing tools via Homebrew..."
   brew install kind kubectl helm cilium-cli hubble
+  if ! command -v linkerd >/dev/null 2>&1; then
+    echo "🔗 Installing Linkerd CLI (edge channel)..."
+    curl --proto '=https' --tlsv1.2 -sSfL https://run.linkerd.io/install-edge | sh
+    echo "   Add it to your PATH:  export PATH=\$HOME/.linkerd2/bin:\$PATH"
+  fi
   echo "✅ macOS prerequisites installed. Make sure Docker Desktop (or OrbStack/Colima) is running."
   exit 0
 fi
 
 if [ "${OS}" != "Linux" ]; then
-  echo "❌ Unsupported OS: ${OS}. Please install docker, kind, kubectl, helm, cilium, and hubble manually."
+  echo "❌ Unsupported OS: ${OS}. Please install docker, kind, kubectl, helm, cilium, hubble and linkerd manually (on Windows, use WSL2)."
   exit 1
 fi
 
@@ -88,6 +93,15 @@ if ! command -v hubble >/dev/null 2>&1; then
   rm -f /tmp/hubble.tar.gz
 else
   echo "✅ hubble already installed ($(hubble version | head -n1))"
+fi
+
+# 7. Linkerd CLI (needed in Module 11)
+if ! command -v linkerd >/dev/null 2>&1; then
+  echo "🔗 Installing Linkerd CLI (edge channel)..."
+  curl --proto '=https' --tlsv1.2 -sSfL https://run.linkerd.io/install-edge | sh
+  sudo cp "$HOME/.linkerd2/bin/linkerd" /usr/local/bin/linkerd
+else
+  echo "✅ linkerd already installed ($(linkerd version --client --short 2>/dev/null || true))"
 fi
 
 echo ""

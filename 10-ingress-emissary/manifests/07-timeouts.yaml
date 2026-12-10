@@ -1,0 +1,13 @@
+# The kitchen (orders) is sometimes slow. We refuse to keep customers waiting
+# more than 2 seconds: Envoy gives up and answers 504 Gateway Timeout.
+apiVersion: getambassador.io/v3alpha1
+kind: Mapping
+metadata:
+  name: orders-fast-or-fail
+  namespace: pizza
+spec:
+  hostname: "*"
+  prefix: /impatient/
+  service: orders.pizza:80
+  timeout_ms: 2000          # whole request must finish in 2s
+  connect_timeout_ms: 1000  # TCP connect to the Pod must finish in 1s

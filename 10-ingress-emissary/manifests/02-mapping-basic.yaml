@@ -1,0 +1,20 @@
+# Mapping = "if the URL starts with /menu/, send it to the menu-v1 Service".
+apiVersion: getambassador.io/v3alpha1
+kind: Mapping
+metadata:
+  name: menu
+  namespace: pizza
+spec:
+  hostname: "*"
+  prefix: /menu/
+  service: menu-v1.pizza:80
+---
+apiVersion: getambassador.io/v3alpha1
+kind: Mapping
+metadata:
+  name: orders
+  namespace: pizza
+spec:
+  hostname: "*"
+  prefix: /orders/
+  service: orders.pizza:80

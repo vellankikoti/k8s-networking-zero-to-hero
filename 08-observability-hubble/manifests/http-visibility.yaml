@@ -1,0 +1,24 @@
+# Turn on HTTP X-ray for the kitchen WITHOUT blocking anything.
+#   fromEntities: all  -> everyone may still connect (nothing is denied)
+#   http: [{}]         -> an "allow every HTTP request" rule. Because there is
+#                         an HTTP rule, Cilium routes port 80 through its
+#                         built-in Envoy, so Hubble can see method, path,
+#                         status code and latency of every single request.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: kitchen-http-visibility
+spec:
+  endpointSelector:
+    matchLabels:
+      app: kitchen
+  ingress:
+    - fromEntities:
+        - all
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
+          rules:
+            http:
+              - {}

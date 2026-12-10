@@ -1,0 +1,24 @@
+# The KITCHEN: our backend. It answers every request with its own name and IP
+# (traefik/whoami), so we can always see WHICH Pod served us.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kitchen
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kitchen
+  template:
+    metadata:
+      labels:
+        app: kitchen
+    spec:
+      containers:
+        - name: whoami
+          image: traefik/whoami:v1.11
+          env:
+            - name: WHOAMI_NAME
+              value: "kitchen"
+          ports:
+            - containerPort: 80

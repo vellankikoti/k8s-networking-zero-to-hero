@@ -1,0 +1,26 @@
+# Tetragon TracingPolicy #2 — ENFORCE.
+# If ANY process in a Pod labeled app=pod-a tries to connect to TCP port
+# 4444 (a classic "reverse shell" port), the kernel kills that process
+# with SIGKILL before the connection is even established.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: kill-port-4444
+spec:
+  podSelector:
+    matchLabels:
+      app: pod-a
+  kprobes:
+    - call: "tcp_connect"
+      syscall: false
+      args:
+        - index: 0
+          type: "sock"
+      selectors:
+        - matchArgs:
+            - index: 0
+              operator: "DPort"
+              values:
+                - "4444"
+          matchActions:
+            - action: Sigkill

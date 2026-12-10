@@ -1,0 +1,21 @@
+# Step 2: invite exactly one guest.
+# Pods labeled app=kitchen accept traffic ONLY from Pods labeled
+# app=pizza-shop, and ONLY on TCP port 80.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kitchen-allow-pizza-shop
+spec:
+  podSelector:
+    matchLabels:
+      app: kitchen
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: pizza-shop
+      ports:
+        - protocol: TCP
+          port: 80

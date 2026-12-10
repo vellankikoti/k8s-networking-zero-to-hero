@@ -1,0 +1,39 @@
+# Stateful workloads (databases, Kafka, ...) need Pods with PERMANENT names.
+# A StatefulSet + headless Service gives each Pod its own DNS name that
+# survives restarts:
+#   oven-0.oven.default.svc.cluster.local
+#   oven-1.oven.default.svc.cluster.local
+#   oven-2.oven.default.svc.cluster.local
+apiVersion: v1
+kind: Service
+metadata:
+  name: oven
+spec:
+  clusterIP: None          # headless: required for per-Pod DNS names
+  selector:
+    app: oven
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: oven
+spec:
+  serviceName: oven        # links the StatefulSet to the headless Service
+  replicas: 3
+  selector:
+    matchLabels:
+      app: oven
+  template:
+    metadata:
+      labels:
+        app: oven
+    spec:
+      containers:
+        - name: whoami
+          image: traefik/whoami:v1.11
+          ports:
+            - containerPort: 80

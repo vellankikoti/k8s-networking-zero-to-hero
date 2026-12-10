@@ -1,0 +1,18 @@
+// tcp-watch.bt — watch every TCP connection on the node, live, from inside the kernel.
+// Uses the stable "sock:inet_sock_set_state" tracepoint (fires on every TCP state change).
+//   CONNECT  : CLOSE    -> SYN_SENT     (runs inside the process that called connect())
+//   ACCEPTED : SYN_RECV -> ESTABLISHED  (server side finished the 3-way handshake)
+//   CLOSED   : any      -> CLOSE        (connection is gone)
+
+tracepoint:sock:inet_sock_set_state
+/ args->protocol == IPPROTO_TCP /
+{
+  if (args->oldstate == TCP_CLOSE && args->newstate == TCP_SYN_SENT) {
+    printf("CONNECT   %-12s %s:%d -> %s:%d\n", comm,
+      ntop(args->saddr), args->sport, ntop(args->daddr), args->dport);
+  }
+  if (args->oldstate == TCP_SYN_RECV && args->newstate == TCP_ESTABLISHED) {
+    printf("ACCEPTED  %-12s %s:%d <- %s:%d\n", "(server)",
+      ntop(args->saddr), args->sport, ntop(args->daddr), args->dport);
+  }
+}

@@ -1,0 +1,21 @@
+# Same IP, same port, different "Host:" header -> different app.
+# Like one shopping mall entrance, but the guard reads which shop you asked for.
+apiVersion: getambassador.io/v3alpha1
+kind: Mapping
+metadata:
+  name: pizza-domain
+  namespace: pizza
+spec:
+  hostname: "pizza.local"
+  prefix: /
+  service: menu-v1.pizza:80
+---
+apiVersion: getambassador.io/v3alpha1
+kind: Mapping
+metadata:
+  name: api-domain
+  namespace: pizza
+spec:
+  hostname: "api.pizza.local"
+  prefix: /
+  service: orders.pizza:80

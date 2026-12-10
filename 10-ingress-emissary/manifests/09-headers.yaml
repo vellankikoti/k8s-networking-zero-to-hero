@@ -1,0 +1,22 @@
+# Envoy edits headers on the way IN (to the app) and on the way OUT (to the user).
+apiVersion: getambassador.io/v3alpha1
+kind: Mapping
+metadata:
+  name: menu-headers
+  namespace: pizza
+spec:
+  hostname: "*"
+  prefix: /headers/
+  service: menu-v1.pizza:80
+  add_request_headers:            # the app will see these
+    x-pizza-gateway:
+      value: "emissary"
+    x-customer-tier:
+      value: "gold"
+  remove_request_headers:         # the app will NEVER see this one
+    - x-secret-debug
+  add_response_headers:           # the customer will see these
+    x-served-by:
+      value: "slice-of-heaven-gateway"
+    cache-control:
+      value: "public, max-age=60"

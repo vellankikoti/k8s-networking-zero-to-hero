@@ -1,0 +1,27 @@
+# A Listener tells Envoy "open this port and speak this protocol".
+# Without at least one Listener, Emissary listens on NOTHING (no default since v2).
+apiVersion: getambassador.io/v3alpha1
+kind: Listener
+metadata:
+  name: http-listener
+  namespace: emissary
+spec:
+  port: 8080            # the container port (Service port 80 -> 8080)
+  protocol: HTTP
+  securityModel: XFP    # trust X-Forwarded-Proto to decide "secure" vs "insecure"
+  hostBinding:
+    namespace:
+      from: ALL         # accept Host resources from every namespace
+---
+# A Host says "which domain names do I serve, and how?"
+# This one says: any hostname, plain HTTP is fine (no TLS yet).
+apiVersion: getambassador.io/v3alpha1
+kind: Host
+metadata:
+  name: any-host
+  namespace: emissary
+spec:
+  hostname: "*"
+  requestPolicy:
+    insecure:
+      action: Route     # serve plain HTTP instead of redirecting to HTTPS

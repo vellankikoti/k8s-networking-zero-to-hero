@@ -1,0 +1,27 @@
+# /status/200,503 on httpbin returns 200 OR 503 at random (50/50).
+# With retries, Envoy quietly tries again on a 5xx, so the customer
+# almost always sees 200. Without retries, half the orders fail.
+apiVersion: getambassador.io/v3alpha1
+kind: Mapping
+metadata:
+  name: orders-no-retry
+  namespace: pizza
+spec:
+  hostname: "*"
+  prefix: /flaky/
+  rewrite: /status/200,503
+  service: orders.pizza:80
+---
+apiVersion: getambassador.io/v3alpha1
+kind: Mapping
+metadata:
+  name: orders-with-retry
+  namespace: pizza
+spec:
+  hostname: "*"
+  prefix: /flaky-retry/
+  rewrite: /status/200,503
+  service: orders.pizza:80
+  retry_policy:
+    retry_on: "5xx"
+    num_retries: 3

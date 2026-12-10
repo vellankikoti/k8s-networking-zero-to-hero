@@ -1,0 +1,36 @@
+# A sick chef: same labels as the real chefs (so the "chef" Service sends it
+# traffic), but it answers EVERY request with HTTP 500.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sick-chef-nginx
+  namespace: food-court
+data:
+  default.conf: |
+    server {
+      listen 8080;
+      location / { return 500 "achoo! the sick chef dropped your pizza\n"; }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chef-sick
+  namespace: food-court
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: chef, health: sick}}
+  template:
+    metadata:
+      labels: {app: chef, health: sick}
+    spec:
+      serviceAccountName: chef
+      containers:
+        - name: nginx
+          image: nginx:alpine
+          ports: [{containerPort: 8080}]
+          volumeMounts:
+            - {name: conf, mountPath: /etc/nginx/conf.d}
+      volumes:
+        - name: conf
+          configMap: {name: sick-chef-nginx}

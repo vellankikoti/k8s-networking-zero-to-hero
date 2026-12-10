@@ -1,0 +1,19 @@
+# A browser app on https://shop.example.com wants to call our API.
+# CORS tells the browser "yes, that website is allowed to call me".
+# (We point it at menu-v1 because whoami adds NO CORS headers of its own,
+#  so every CORS header you see comes from Envoy.)
+apiVersion: getambassador.io/v3alpha1
+kind: Mapping
+metadata:
+  name: menu-cors
+  namespace: pizza
+spec:
+  hostname: "*"
+  prefix: /cors/
+  service: menu-v1.pizza:80
+  cors:
+    origins:
+      - https://shop.example.com
+    methods: [GET, POST, OPTIONS]
+    headers: [Content-Type, Authorization]
+    max_age: "86400"

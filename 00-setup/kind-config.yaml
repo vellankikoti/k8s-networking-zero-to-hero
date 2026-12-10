@@ -1,16 +1,38 @@
+# kind = "Kubernetes IN Docker". Every "node" below is a Docker container.
+# Read every comment once: each line here changes how networking behaves.
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
+name: k8s-net-hero
+
 nodes:
+  # 1 control-plane node: runs the API server, etcd, scheduler, controllers.
   - role: control-plane
+    # Port mappings: "laptop port -> node container port".
+    # They let you reach NodePorts with plain `curl localhost:<port>`,
+    # which works on Linux, macOS and Windows alike.
     extraPortMappings:
-      - containerPort: 31100
+      - containerPort: 31100   # Module 05: our NodePort Service
         hostPort: 31100
         protocol: TCP
-      - containerPort: 31211
+      - containerPort: 31211   # Module 10: Emissary-ingress HTTP
         hostPort: 31211
         protocol: TCP
+      - containerPort: 31443   # Module 10: Emissary-ingress HTTPS
+        hostPort: 31443
+        protocol: TCP
+  # 2 worker nodes: this is where our Pods run.
+  # Two workers = we can watch traffic travel BETWEEN machines.
   - role: worker
   - role: worker
+
 networking:
-  disableDefaultCNI: true   # Let Cilium own Pod networking
-  kubeProxyMode: "none"     # Let Cilium eBPF replace iptables kube-proxy
+  # Don't install kind's simple default CNI (kindnet). We install Cilium
+  # ourselves, so we can watch the cluster go from "NotReady" to "Ready".
+  disableDefaultCNI: true
+  # Don't install kube-proxy. Cilium's eBPF programs will do its job
+  # (Service load balancing) faster and without thousands of iptables rules.
+  kubeProxyMode: "none"
+  # Every Pod IP comes from here. Each node gets its own /24 slice.
+  podSubnet: "10.244.0.0/16"
+  # Every Service (ClusterIP) IP comes from here.
+  serviceSubnet: "10.96.0.0/16"
