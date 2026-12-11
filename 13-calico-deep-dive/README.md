@@ -15,7 +15,7 @@
 > cd k8s-networking-zero-to-hero
 > ```
 >
-> This module builds its **own** Calico cluster in Part 0. You only need the tools: `./scripts/install-prereqs.sh`.
+> This module builds its **own** Calico cluster in Part 0. You only need the tools from [Module 00, Step 1](../00-setup/README.md#step-1--get-the-course-code-and-install-the-tools-one-at-a-time).
 
 ---
 
