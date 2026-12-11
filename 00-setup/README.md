@@ -55,7 +55,18 @@ You need:
 
 ---
 
-## Step 1 — Install the tools
+## Step 1 — Get the course code and install the tools
+
+First, download this course to your laptop. **Every command in every module runs from this folder** (the repository root):
+
+```bash
+git clone https://github.com/vellankikoti/k8s-networking-zero-to-hero.git
+cd k8s-networking-zero-to-hero
+```
+
+> Already cloned it earlier? Just `cd k8s-networking-zero-to-hero` and run `git pull` to get the latest version.
+
+Now the tools:
 
 | Tool | What it is for |
 |---|---|
