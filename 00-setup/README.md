@@ -6,6 +6,19 @@
 
 ---
 
+## Choose your path
+
+| | 🐢 **Learning path** (recommended the first time) | ⏩ **Fast path** |
+|---|---|---|
+| Who it's for | You've never built a cluster with a custom network plugin, or want to understand every piece | You've done this module before, or you're resetting the lab |
+| What you do | Follow Steps 1 → 6 below, typing each command | Step 1 (tools), then `./scripts/setup-cluster.sh`, then Step 6 |
+| What you see | The cluster **without** a network: nodes `NotReady`, CoreDNS stuck, an empty CNI folder. Then you install Cilium and watch it come alive | A finished, healthy cluster |
+| Time | ~30 min | ~5 min |
+
+> ⚠️ The fast path **skips the lesson**. If you run the script and then read Steps 3–5, your nodes will already be `Ready` and the outputs won't match. To see it all happen, start fresh with `./scripts/cleanup-all.sh` and follow the learning path.
+
+---
+
 ## What you will learn
 
 - [ ] What a **cluster**, a **node**, a **Pod** and a **CNI** are, in plain English
@@ -67,16 +80,38 @@ You need:
 | `hubble` | Watches network flows |
 | `linkerd` | Service mesh CLI (Module 11) |
 
-One command installs whatever is missing (Linux `amd64`/`arm64` or macOS):
+One command installs whatever is missing (Linux `amd64`/`arm64` or macOS). It installs **tools only**; it doesn't create a cluster:
 
 ```bash
 chmod +x scripts/*.sh
 ./scripts/install-prereqs.sh
 ```
 
-> On Linux, if Docker was just installed, your current shell isn't in the `docker` group yet. `./scripts/setup-cluster.sh` handles this by re-launching itself. For your own shell, run `exec sudo -iu $USER` (then `cd` back to the repo), or `newgrp docker` if your system has it, or log out and back in. Test with `docker ps`.
+### Can your terminal talk to Docker?
 
-Check everything:
+```bash
+docker ps
+```
+
+If you see a (possibly empty) table, you're good. If you see **`permission denied while trying to connect to the Docker daemon socket`**, here's why, and the fix:
+
+- Docker is controlled through a file, `/var/run/docker.sock`, which belongs to the **`docker` group**. Run `ls -l /var/run/docker.sock` to see it.
+- The install script added you to that group. But a shell picks up its groups **once, when it logs in**. Your current terminal started before the change, so it still doesn't have that group. Compare `id -nG` (this shell) with `id -nG $USER` (your account).
+- Fix: start a fresh login shell, then go back to the repo:
+
+  ```bash
+  exec sudo -iu $USER
+  cd ~/k8s-networking-zero-to-hero      # or wherever you cloned it
+  docker ps
+  ```
+
+  Logging out and back in works too.
+
+If instead you see **`Cannot connect to the Docker daemon`**, Docker isn't running: `sudo systemctl start docker` (Linux) or start Docker Desktop (macOS/Windows).
+
+### Check every tool
+
+
 
 ```bash
 docker version --format '{{.Server.Version}}'
@@ -114,6 +149,8 @@ Remember these two address ranges. You will see them **everywhere**:
 ---
 
 ## Step 3 — Create the cluster
+
+> ⏩ **Fast path:** run `./scripts/setup-cluster.sh` now. It does Steps 3, 4 and 5 for you. Then jump to [Step 6](#step-6--final-health-check).
 
 ```bash
 kind create cluster --config 00-setup/kind-config.yaml
@@ -286,6 +323,8 @@ We will use this pool in Module 05.
 
 ## Step 6 — Final health check
 
+Both paths end here. These checks prove the three things the rest of the course relies on: Cilium is healthy, **kube-proxy is absent**, and Pods across nodes use a **VXLAN tunnel**.
+
 ```bash
 cilium status
 kubectl get pods -n kube-system -l k8s-app=kube-proxy   # → No resources found (good!)
@@ -313,12 +352,16 @@ cilium connectivity test
 
 ---
 
-## The lazy way (after you've done it by hand once)
+## Rebuilding the lab later
+
+Broke something beyond repair, or want to start a module from a clean cluster?
 
 ```bash
-./scripts/setup-cluster.sh   # Steps 3–5 in one go
-./scripts/cleanup-all.sh     # delete everything
+./scripts/cleanup-all.sh      # deletes the cluster (just 3 Docker containers) in seconds
+./scripts/setup-cluster.sh    # fast path: Steps 3-5 again
 ```
+
+Now that you've built it by hand, the script holds no surprises: open it and you'll recognize every line from Steps 3–5.
 
 ---
 

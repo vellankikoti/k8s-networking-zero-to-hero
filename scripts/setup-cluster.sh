@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
-# One-shot version of Module 00. Prefer typing the steps yourself the first
-# time (see 00-setup/README.md): you learn far more watching each stage.
+# FAST PATH: does Steps 3-5 of Module 00 (00-setup/README.md) in one go.
+#
+#   Step 3  create a 3-node kind cluster with NO network plugin and NO kube-proxy
+#   Step 4  install Cilium (the network plugin) + Hubble
+#   Step 5  give Cilium a pool of LoadBalancer IPs
+#
+# Use it if you have already built the cluster by hand once, or to get a fresh
+# lab back quickly (./scripts/cleanup-all.sh, then this script).
+#
+# First time here? Don't run this. Follow 00-setup/README.md instead: you will
+# watch the nodes stay NotReady with no network plugin, find out why, and fix
+# it yourself. This script skips that lesson.
 set -euo pipefail
 
 CLUSTER_NAME="k8s-net-hero"
@@ -20,7 +30,9 @@ if [ ${#MISSING[@]} -ne 0 ]; then
   exit 1
 fi
 
-# Auto-start Docker and refresh docker group membership on Linux
+# Make sure Docker answers. On Linux: start the daemon if it's stopped, and if
+# you were only just added to the "docker" group (your shell doesn't know yet),
+# re-run this script through sudo, which starts it with your up-to-date groups.
 if ! docker info >/dev/null 2>&1; then
   if [ "$(uname -s)" = "Linux" ]; then
     if command -v systemctl >/dev/null 2>&1 && ! sudo systemctl is-active --quiet docker; then
@@ -28,9 +40,9 @@ if ! docker info >/dev/null 2>&1; then
       sudo systemctl start docker
     fi
     if ! docker info >/dev/null 2>&1 && [ "${DOCKER_REEXEC:-0}" != "1" ]; then
-      echo "🔄 Refreshing docker group permissions automatically..."
+      echo "🔄 This shell isn't in the 'docker' group yet. Re-running with your current groups..."
       sudo usermod -aG docker "$USER" >/dev/null 2>&1 || true
-      exec sudo -u "$USER" DOCKER_REEXEC=1 "$0" "$@"
+      exec sudo -u "$USER" env DOCKER_REEXEC=1 "$0" "$@"
     fi
   fi
 fi
@@ -39,13 +51,13 @@ if ! docker info >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "🚀 Step 1/4: creating 3-node kind cluster '${CLUSTER_NAME}' (no CNI, no kube-proxy)..."
+echo "🚀 [Module 00, Step 3] Creating 3-node kind cluster '${CLUSTER_NAME}' (no CNI, no kube-proxy)..."
 kind create cluster --config 00-setup/kind-config.yaml
 
-echo "⏳ Nodes are NotReady on purpose (no CNI yet = no Pod network):"
+echo "⏳ Nodes are NotReady on purpose: there's no network plugin (CNI) yet, so Pods can't get IPs:"
 kubectl get nodes
 
-echo "🐝 Step 2/4: installing Cilium ${CILIUM_VERSION} (eBPF kube-proxy replacement + Hubble)..."
+echo "🐝 [Module 00, Step 4] Installing Cilium ${CILIUM_VERSION} (eBPF kube-proxy replacement + Hubble)..."
 cilium install --version "${CILIUM_VERSION}" \
   --set kubeProxyReplacement=true \
   --set socketLB.hostNamespaceOnly=true \
@@ -60,10 +72,10 @@ cilium install --version "${CILIUM_VERSION}" \
   --set hubble.metrics.enableOpenMetrics=true \
   --set hubble.metrics.enabled="{dns,drop,tcp,flow,port-distribution,icmp,httpV2:exemplars=true;labelsContext=source_ip\,source_namespace\,source_workload\,destination_ip\,destination_namespace\,destination_workload\,traffic_direction}"
 
-echo "⏳ Step 3/4: waiting for Cilium + Hubble to become healthy..."
+echo "⏳ Waiting for Cilium + Hubble to become healthy (this is what turns the nodes Ready)..."
 cilium status --wait
 
-echo "🌐 Step 4/4: giving Cilium a pool of LoadBalancer IPs from the Docker 'kind' network..."
+echo "🌐 [Module 00, Step 5] Giving Cilium a pool of LoadBalancer IPs from the Docker 'kind' network..."
 PREFIX=$(docker network inspect kind -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' \
   | tr ' ' '\n' | grep -m1 '\.' | cut -d. -f1-2)
 sed "s/PREFIX/${PREFIX}/g" 05-services/manifests/lb-ip-pool.yaml.tpl | kubectl apply -f -
@@ -71,8 +83,12 @@ kubectl apply -f 05-services/manifests/l2-announcement.yaml
 echo "   LoadBalancer IPs will come from ${PREFIX}.255.200 - ${PREFIX}.255.250"
 
 echo ""
-echo "✅ Cluster ready! Notice: every node Ready, and zero kube-proxy Pods:"
+echo "✅ Cluster ready: every node Ready, Cilium healthy, and no kube-proxy Pods:"
 kubectl get nodes -o wide
 kubectl get pods -n kube-system
 echo ""
-echo "👉 Next: open 01-linux-networking/README.md"
+echo "👉 Next:"
+echo "   1. Check what was built: 00-setup/README.md, Step 6 (health check)."
+echo "      If any step above was new to you, read Steps 3-5 there to see what"
+echo "      each one did and why (e.g. why the nodes were NotReady at first)."
+echo "   2. Then start Module 01: 01-linux-networking/README.md"
