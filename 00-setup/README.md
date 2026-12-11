@@ -105,14 +105,54 @@ echo $ARCH          # amd64 (Intel/AMD) or arm64 (ARM, e.g. Raspberry Pi, Gravit
 | macOS | Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or OrbStack / Colima). In Settings → Resources give it **8 GB RAM or more** |
 | Windows | Docker Desktop with WSL2 integration (see above) |
 
-**Linux only: use Docker without `sudo`.** The Docker daemon listens on a socket (`/var/run/docker.sock`) that only `root` and members of the `docker` group may use. Add yourself to the group:
+**Linux only: can you use Docker without `sudo`?** Check first: on many lab VMs and cloud images this is already set up, and then there's nothing to do.
 
 ```bash
-sudo usermod -aG docker $USER
-newgrp docker        # start a shell that already has the new group
+docker ps
 ```
 
-> 🤔 **Why `newgrp`?** Linux reads your group list only when you log in. `usermod` changed the list, but your current terminal still has the old one. `newgrp docker` opens a new shell with the updated groups (logging out and back in does the same, for every terminal).
+| What you see | Meaning | Do this |
+|---|---|---|
+| `CONTAINER ID   IMAGE ...` (a table, maybe empty) | ✅ You already have access | Nothing. Skip to **Check it** below |
+| `permission denied while trying to connect to the Docker daemon socket` | Your user isn't allowed to use Docker yet | Do the two steps below |
+| `Cannot connect to the Docker daemon` | Docker isn't running | `sudo systemctl start docker`, then check again |
+
+**Why "permission denied"?** The Docker daemon listens on a socket file, `/var/run/docker.sock`. Look at who may use it:
+
+```bash
+ls -l /var/run/docker.sock
+```
+
+```text
+srw-rw---- 1 root docker 0 Dec 11 10:00 /var/run/docker.sock
+```
+
+`rw-rw----` + `root docker`: only `root` and members of the **`docker` group** can read and write it. So:
+
+1. **Add yourself to the group:**
+
+   ```bash
+   sudo usermod -aG docker $USER
+   id -nG                     # 🤔 "docker" is NOT in the list yet!
+   ```
+
+2. **Start a fresh login session so it takes effect.** Linux gives a process its groups **when you log in**, and your current shell was started before the change. `usermod` updated the user database, not your running shell. Pick one:
+
+   ```bash
+   exec sudo -iu $USER        # replaces this shell with a fresh login (you just used sudo, so this works)
+   cd ~/k8s-networking-zero-to-hero    # a fresh login starts in your home folder: go back to the course
+   ```
+
+   or simply **log out and log back in** (close the SSH session / terminal and open a new one).
+
+   ```bash
+   id -nG                     # now "docker" is in the list
+   docker ps                  # and this works without sudo
+   ```
+
+> 💡 You may have read about `newgrp docker` elsewhere. It does the same thing, but it lives in the `login` package, which isn't installed on many minimal images (you get `newgrp: command not found`). `exec sudo -iu $USER` (or logging out and in) works on any machine where you have `sudo`.
+
+> ⚠️ Being in the `docker` group is effectively **root access** (you can start a container that mounts `/`). Fine on your own lab machine, never something to hand out casually on shared servers.
 
 **Check it:**
 
@@ -121,7 +161,7 @@ docker version --format 'client {{.Client.Version}} / server {{.Server.Version}}
 docker run --rm hello-world | head -3
 ```
 
-If you see `Cannot connect to the Docker daemon`, the server part isn't running (start Docker Desktop, or `sudo systemctl start docker`). If you see `permission denied ... docker.sock`, the group step above isn't active in this terminal yet.
+If you see `Cannot connect to the Docker daemon`, the server part isn't running (start Docker Desktop, or `sudo systemctl start docker`). If you see `permission denied ... docker.sock`, your current shell doesn't have the `docker` group yet: redo step 2 above (`exec sudo -iu $USER`, or log out and in).
 
 **🧪 Feel it: containers share your kernel.** Ask a container which kernel it runs on, then ask your machine:
 

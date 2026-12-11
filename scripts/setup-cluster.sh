@@ -29,7 +29,7 @@ fi
 
 # Auto-start Docker. If the user was JUST added to the 'docker' group, this
 # terminal doesn't know yet (Linux applies groups at login). Re-running the
-# script under a fresh sudo session picks the group up, so no `newgrp` needed.
+# script under a fresh sudo session picks the group up.
 if ! docker info >/dev/null 2>&1; then
   if [ "$(uname -s)" = "Linux" ]; then
     if command -v systemctl >/dev/null 2>&1 && ! sudo systemctl is-active --quiet docker; then
