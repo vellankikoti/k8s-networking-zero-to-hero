@@ -66,7 +66,7 @@ By the end, you'll answer all of these **from experience**, not from memory.
 | OS | Linux, macOS, or Windows with WSL2 | Linux or macOS |
 | Docker | Docker Engine or Docker Desktop | Docker Desktop: give it 8 GB+ RAM |
 
-Tools (installed by [`scripts/install-prereqs.sh`](./scripts/install-prereqs.sh), or see [Module 00](./00-setup/README.md)): `docker`, `kind`, `kubectl`, `helm`, `cilium` CLI, `hubble` CLI, `linkerd` CLI.
+Tools: `docker`, `kind`, `kubectl`, `helm`, `cilium` CLI, `hubble` CLI (and `linkerd` CLI in Module 11). [Module 00, Step 1](./00-setup/README.md) installs them **one at a time**, explaining what each one is for and letting you try it. [`scripts/install-prereqs.sh`](./scripts/install-prereqs.sh) does the same in one go, for when you already know them.
 
 ### Tested versions
 
@@ -88,7 +88,7 @@ Tools (installed by [`scripts/install-prereqs.sh`](./scripts/install-prereqs.sh)
 git clone https://github.com/vellankikoti/k8s-networking-zero-to-hero.git
 cd k8s-networking-zero-to-hero
 
-./scripts/install-prereqs.sh     # optional: installs the CLIs
+./scripts/install-prereqs.sh     # shortcut for Module 00 Step 1 (installs the CLIs)
 ./scripts/setup-cluster.sh       # kind cluster + Cilium + Hubble + LoadBalancer IP pool
 
 kubectl get nodes

@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Shortcut for Module 00, Step 1. It runs the same installs the README walks
+# you through one tool at a time (with what each tool is for). If this is your
+# first time, do Step 1 by hand instead: you'll know what's on your machine.
 set -euo pipefail
 
 OS=$(uname -s)
@@ -47,7 +50,7 @@ fi
 # 2. Kind
 if ! command -v kind >/dev/null 2>&1; then
   echo "📦 Installing kind..."
-  curl -fsSLo /tmp/kind "https://kind.sigs.k8s.io/dl/v0.27.0/kind-linux-${ARCH}"
+  curl -fsSLo /tmp/kind "https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-${ARCH}"
   chmod +x /tmp/kind
   sudo mv /tmp/kind /usr/local/bin/kind
 else
@@ -68,7 +71,7 @@ fi
 # 4. Helm
 if ! command -v helm >/dev/null 2>&1; then
   echo "📦 Installing Helm..."
-  curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+  curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-4 | bash
 else
   echo "✅ helm already installed ($(helm version --short))"
 fi
@@ -87,7 +90,7 @@ fi
 # 6. Hubble CLI
 if ! command -v hubble >/dev/null 2>&1; then
   echo "🔭 Installing Hubble CLI..."
-  HUBBLE_VERSION=$(curl -fsSL https://raw.githubusercontent.com/cilium/hubble/master/stable.txt)
+  HUBBLE_VERSION=$(curl -fsSL https://raw.githubusercontent.com/cilium/hubble/main/stable.txt)
   curl -fsSLo /tmp/hubble.tar.gz "https://github.com/cilium/hubble/releases/download/${HUBBLE_VERSION}/hubble-linux-${ARCH}.tar.gz"
   sudo tar xzvfC /tmp/hubble.tar.gz /usr/local/bin
   rm -f /tmp/hubble.tar.gz

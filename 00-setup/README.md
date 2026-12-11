@@ -8,6 +8,7 @@
 
 ## What you will learn
 
+- [ ] What each lab tool (**docker, kind, kubectl, helm, cilium, hubble**) does, and how to install it by hand
 - [ ] What a **cluster**, a **node**, a **Pod** and a **CNI** are, in plain English
 - [ ] How **kind** fakes three "machines" using Docker containers
 - [ ] Why a brand-new cluster is **`NotReady`** until a CNI is installed
@@ -55,7 +56,7 @@ You need:
 
 ---
 
-## Step 1 — Get the course code and install the tools
+## Step 1 — Get the course code and install the tools, one at a time
 
 First, download this course to your laptop. **Every command in every module runs from this folder** (the repository root):
 
@@ -66,28 +67,244 @@ cd k8s-networking-zero-to-hero
 
 > Already cloned it earlier? Just `cd k8s-networking-zero-to-hero` and run `git pull` to get the latest version.
 
-Now the tools:
+Now you'll install **six tools by hand**, one at a time. For each one you'll learn **what it is**, **why this course needs it**, and you'll **use it once** so you know what it really does. By the end of this step you'll know what each piece of your lab is for.
 
-| Tool | What it is for |
-|---|---|
-| `docker` | Runs the containers that pretend to be nodes |
-| `kind` | Creates the cluster from those containers |
-| `kubectl` | Talks to Kubernetes |
-| `helm` | Installs packaged apps (Emissary, Tetragon) |
-| `cilium` | Installs and inspects Cilium |
-| `hubble` | Watches network flows |
-| `linkerd` | Service mesh CLI (Module 11) |
+| # | Tool | Its job, in one line | Pizza version 🍕 |
+|---|---|---|---|
+| 1a | `docker` | Runs containers; kind uses them as fake "machines" | The land and buildings |
+| 1b | `kind` | Turns Docker containers into a Kubernetes cluster | The construction company |
+| 1c | `kubectl` | The remote control you use to talk to Kubernetes | Your phone line to head office |
+| 1d | `helm` | Installs packaged apps (charts) into the cluster | A flat-pack furniture kit |
+| 1e | `cilium` | Installs and inspects the Cilium CNI | The road-building crew's foreman |
+| 1f | `hubble` | Shows every network flow in the cluster | The traffic camera screens |
 
-One command installs whatever is missing (Linux `amd64`/`arm64` or macOS):
+**Linux and WSL2 users:** set this once. Most downloads below need your CPU architecture:
 
 ```bash
-chmod +x scripts/*.sh
-./scripts/install-prereqs.sh
+ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
+echo $ARCH          # amd64 (Intel/AMD) or arm64 (ARM, e.g. Raspberry Pi, Graviton)
 ```
 
-> **Linux + fresh Docker install?** The script adds you to the `docker` group so you don't need `sudo`. Linux only applies new group membership to *new* login sessions, so your *current* terminal can't use `docker` yet. `./scripts/setup-cluster.sh` handles this by itself. If you want to type `docker`/`kind` commands by hand, run `newgrp docker` once (or log out and back in). If Docker was already set up, you can ignore this.
+> **Windows:** install WSL2 with Ubuntu (`wsl --install` in PowerShell), install Docker Desktop with "WSL integration" turned on, then follow the **Linux** instructions inside the Ubuntu terminal.
+>
+> **macOS:** we use [Homebrew](https://brew.sh). Install it first if `brew --version` fails.
 
-Check everything:
+---
+
+### 1a — Docker: the land everything is built on 🐳
+
+**What it is.** Docker runs **containers**: processes that get their own filesystem, their own network namespace and their own process list, but **share the host's Linux kernel**.
+
+**Why this course needs it.** kind (next step) doesn't create virtual machines. It starts **one Docker container per Kubernetes node**. Every "node" in your cluster is a container, and every Pod runs *inside* those containers.
+
+**Install it:**
+
+| OS | How |
+|---|---|
+| Linux | `curl -fsSL https://get.docker.com \| sudo sh` (Docker's official install script), then `sudo systemctl enable --now docker` |
+| macOS | Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or OrbStack / Colima). In Settings → Resources give it **8 GB RAM or more** |
+| Windows | Docker Desktop with WSL2 integration (see above) |
+
+**Linux only: use Docker without `sudo`.** The Docker daemon listens on a socket (`/var/run/docker.sock`) that only `root` and members of the `docker` group may use. Add yourself to the group:
+
+```bash
+sudo usermod -aG docker $USER
+newgrp docker        # start a shell that already has the new group
+```
+
+> 🤔 **Why `newgrp`?** Linux reads your group list only when you log in. `usermod` changed the list, but your current terminal still has the old one. `newgrp docker` opens a new shell with the updated groups (logging out and back in does the same, for every terminal).
+
+**Check it:**
+
+```bash
+docker version --format 'client {{.Client.Version}} / server {{.Server.Version}}'
+docker run --rm hello-world | head -3
+```
+
+If you see `Cannot connect to the Docker daemon`, the server part isn't running (start Docker Desktop, or `sudo systemctl start docker`). If you see `permission denied ... docker.sock`, the group step above isn't active in this terminal yet.
+
+**🧪 Feel it: containers share your kernel.** Ask a container which kernel it runs on, then ask your machine:
+
+```bash
+docker run --rm alpine uname -r
+uname -r                              # on macOS/Windows: compare with `docker info --format '{{.KernelVersion}}'`
+```
+
+Same kernel version. A container isn't a mini computer, it's a fenced-off process on **one shared kernel**. Remember this: it's why, in Module 07, an eBPF program loaded on one kind "node" is visible from all of them.
+
+---
+
+### 1b — kind: Kubernetes IN Docker 🏗️
+
+**What it is.** `kind` creates a Kubernetes cluster where each node is a Docker container. Inside each container it runs `containerd`, the `kubelet` and (on the control-plane node) the API server, etcd, scheduler and controller manager. It uses `kubeadm`, the same tool used to build real clusters.
+
+**Why this course needs it.** A real 3-node cluster on your laptop in about a minute, for free, that you can delete and rebuild whenever you break it (you will!).
+
+**Install it** (on Linux we also **check the download's SHA-256 checksum**: a habit worth having for every binary you put on a machine):
+
+```bash
+# Linux / WSL2 (official release binary + its checksum)
+curl -fsSLO "https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-${ARCH}"
+curl -fsSLO "https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-${ARCH}.sha256sum"
+sha256sum --check kind-linux-${ARCH}.sha256sum                  # must print: kind-linux-...: OK
+sudo install -m 0755 kind-linux-${ARCH} /usr/local/bin/kind
+rm kind-linux-${ARCH}*
+
+# macOS
+brew install kind
+```
+
+**Check it:**
+
+```bash
+kind version
+kind get clusters
+```
+
+```text
+kind v0.33.0 go1.26.7 linux/amd64
+No kind clusters found.
+```
+
+No clusters yet: you'll create one in Step 3 and then see it with `docker ps`.
+
+---
+
+### 1c — kubectl: your remote control for Kubernetes 🎮
+
+**What it is.** `kubectl` is a **client**. It never runs containers itself: it sends HTTPS requests to the cluster's **API server** and prints the answers. Every `kubectl get pods` is a `GET /api/v1/namespaces/default/pods` behind the scenes.
+
+**Why this course needs it.** It's how you'll create, inspect, break and fix everything.
+
+**Install it** (on Linux we **verify the download's checksum** again: it proves the file wasn't corrupted or swapped on the way):
+
+```bash
+# Linux / WSL2
+KUBECTL_VERSION=$(curl -fsSL https://dl.k8s.io/release/stable.txt)
+curl -fsSLO "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${ARCH}/kubectl"
+curl -fsSLO "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${ARCH}/kubectl.sha256"
+echo "$(cat kubectl.sha256)  kubectl" | sha256sum --check      # must print: kubectl: OK
+sudo install -m 0755 kubectl /usr/local/bin/kubectl
+rm kubectl kubectl.sha256
+
+# macOS
+brew install kubectl
+```
+
+**Check it:**
+
+```bash
+kubectl version --client
+kubectl config get-contexts
+```
+
+```text
+Client Version: v1.37.4
+Kustomize Version: v5.8.1
+CURRENT   NAME   CLUSTER   AUTHINFO   NAMESPACE
+```
+
+The second command prints an empty table: `kubectl` doesn't know any cluster yet. Its address book lives in **`~/.kube/config`** (the *kubeconfig*). In Step 3, kind will write your cluster's address and credentials there, and `kubectl` will suddenly "know" your cluster. Nothing else connects them.
+
+> 💡 **See the API calls yourself** once your cluster exists: `kubectl get nodes -v=6` prints every HTTP request kubectl makes.
+
+---
+
+### 1d — Helm: the package manager for Kubernetes 📦
+
+**What it is.** A Kubernetes app is often dozens of YAML files (Deployments, Services, RBAC, CRDs…). A **Helm chart** packages them as templates plus a `values.yaml` of settings. `helm install` fills in the templates with your values and applies the result.
+
+**Why this course needs it.** Emissary-ingress (Module 10), Tetragon (Module 07) and Prometheus/Grafana (Module 08) are installed as Helm charts. The `cilium` CLI also uses Helm internally: every `--set` you'll pass in Step 4 is a Helm value.
+
+**Install it:**
+
+```bash
+# Linux / WSL2 (Helm's official installer script: downloads, verifies and installs the binary)
+curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-4 | bash
+
+# macOS
+brew install helm
+```
+
+**Check it:**
+
+```bash
+helm version --short
+```
+
+> 🧠 Helm runs entirely on your laptop. There's no Helm server in the cluster. It renders YAML and sends it to the API server, just like `kubectl apply` would. It remembers each install as a "release" stored in a Secret in the cluster (`helm list -A` shows them).
+
+---
+
+### 1e — cilium CLI: the road crew's foreman 🐝
+
+**What it is.** The `cilium` command on your laptop **installs, configures and checks** Cilium. It is **not** Cilium itself: the real Cilium (the agent that loads eBPF into the kernel) runs as Pods inside the cluster. You'll meet the agent's own tool, `cilium-dbg`, in Modules 05–14.
+
+**Why this course needs it.** `cilium install` (Step 4), `cilium status`, `cilium config view`, `cilium connectivity test` and `cilium hubble port-forward` are all used throughout the course.
+
+**Install it** (Linux, with checksum check):
+
+```bash
+# Linux / WSL2
+CILIUM_CLI_VERSION=$(curl -fsSL https://raw.githubusercontent.com/cilium/cilium-cli/main/stable.txt)
+curl -fsSLO "https://github.com/cilium/cilium-cli/releases/download/${CILIUM_CLI_VERSION}/cilium-linux-${ARCH}.tar.gz"
+curl -fsSLO "https://github.com/cilium/cilium-cli/releases/download/${CILIUM_CLI_VERSION}/cilium-linux-${ARCH}.tar.gz.sha256sum"
+sha256sum --check cilium-linux-${ARCH}.tar.gz.sha256sum            # must print: ...: OK
+sudo tar xzvfC cilium-linux-${ARCH}.tar.gz /usr/local/bin
+rm cilium-linux-${ARCH}.tar.gz*
+
+# macOS
+brew install cilium-cli
+```
+
+**Check it:**
+
+```bash
+cilium version --client
+```
+
+```text
+cilium-cli: v0.20.3 compiled with go1.27.3 on linux/amd64
+cilium image (default): v1.20.3
+cilium image (stable): v1.20.5
+```
+
+> 🧠 Two different version numbers: **`v0.20.3`** is the tool, **`v1.20.3`** is the Cilium it installs by default. In Step 4 we pin `--version 1.20.3` so everyone in the course runs the same Cilium, even when a newer "stable" one appears.
+
+---
+
+### 1f — hubble CLI: the traffic camera screens 🔭
+
+**What it is.** Hubble is Cilium's observability layer. The Cilium agent on each node records every network flow; **Hubble Relay** collects them cluster-wide; the **`hubble` CLI** on your laptop connects to Relay and shows you the flows: who talked to whom, on which port, and whether it was **forwarded or dropped** (and why).
+
+**Why this course needs it.** From Module 03 on, `hubble observe` is how you'll *see* packets you're reasoning about. In Modules 09 and 12 it's how you'll find out why traffic was dropped.
+
+**Install it** (same pattern as the cilium CLI):
+
+```bash
+# Linux / WSL2
+HUBBLE_VERSION=$(curl -fsSL https://raw.githubusercontent.com/cilium/hubble/main/stable.txt)
+curl -fsSLO "https://github.com/cilium/hubble/releases/download/${HUBBLE_VERSION}/hubble-linux-${ARCH}.tar.gz"
+curl -fsSLO "https://github.com/cilium/hubble/releases/download/${HUBBLE_VERSION}/hubble-linux-${ARCH}.tar.gz.sha256sum"
+sha256sum --check hubble-linux-${ARCH}.tar.gz.sha256sum
+sudo tar xzvfC hubble-linux-${ARCH}.tar.gz /usr/local/bin
+rm hubble-linux-${ARCH}.tar.gz*
+
+# macOS
+brew install hubble
+```
+
+**Check it:**
+
+```bash
+hubble version
+```
+
+> There's nothing to watch yet: no cluster, no Cilium, no Relay. You'll connect it in Module 03 with `cilium hubble port-forward &`.
+
+---
+
+### ✅ Checkpoint: your toolbox
 
 ```bash
 docker version --format '{{.Server.Version}}'
@@ -97,6 +314,12 @@ helm version --short
 cilium version --client
 hubble version
 ```
+
+Six answers, no errors. Can you say in one sentence what each tool does, and which ones run **on your laptop** versus **inside the cluster**? (Answer: all six run on your laptop. Inside the cluster you'll soon have the kubelet, the API server, the Cilium agent and Hubble Relay, which are what `kubectl`, `cilium` and `hubble` talk to.)
+
+> 🔗 **One more tool later:** the `linkerd` CLI is only needed in Module 11, and that module shows how to install it.
+
+> ⏩ **Rebuilding your laptop, or already know all this?** [`scripts/install-prereqs.sh`](../scripts/install-prereqs.sh) runs the same installs in one go. Read it first: it's the commands above, plus checks that skip tools you already have.
 
 ---
 
