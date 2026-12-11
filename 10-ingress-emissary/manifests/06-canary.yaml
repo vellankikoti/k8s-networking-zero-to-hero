@@ -1,0 +1,12 @@
+# Canary release: send ~20% of normal /menu/ traffic to menu-v2.
+# Two Mappings with the SAME prefix: one has "weight", the other gets the rest.
+apiVersion: getambassador.io/v3alpha1
+kind: Mapping
+metadata:
+  name: menu-canary
+  namespace: pizza
+spec:
+  hostname: "*"
+  prefix: /menu/
+  weight: 20
+  service: menu-v2.pizza:80

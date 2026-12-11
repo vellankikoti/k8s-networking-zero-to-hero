@@ -1,0 +1,18 @@
+# Rate limiting at the chef's door (inbound): at most 5 requests per second
+# in total, and any single client identity at most 2 per second.
+# Extra requests get HTTP 429 Too Many Requests — from the chef's proxy,
+# so the chef never even sees them.
+apiVersion: policy.linkerd.io/v1alpha1
+kind: HTTPLocalRateLimitPolicy
+metadata:
+  name: chef-rate-limit
+  namespace: food-court
+spec:
+  targetRef:
+    group: policy.linkerd.io
+    kind: Server
+    name: chef-http
+  total:
+    requestsPerSecond: 5
+  identity:
+    requestsPerSecond: 2

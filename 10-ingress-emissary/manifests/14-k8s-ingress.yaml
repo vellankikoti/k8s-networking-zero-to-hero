@@ -1,0 +1,28 @@
+# The PORTABLE way: a plain Kubernetes Ingress object.
+# Any ingress controller (Emissary, NGINX, Traefik...) understands this format.
+# ingressClassName: ambassador  ->  "Emissary, this one is yours."
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: pizza-ingress
+  namespace: pizza
+spec:
+  ingressClassName: ambassador
+  rules:
+    - host: ingress.pizza.local
+      http:
+        paths:
+          - path: /menu
+            pathType: Prefix
+            backend:
+              service:
+                name: menu-v1
+                port:
+                  number: 80
+          - path: /orders
+            pathType: Prefix
+            backend:
+              service:
+                name: orders
+                port:
+                  number: 80

@@ -1,0 +1,31 @@
+# Step 4: control what goes OUT. pod-a may only:
+#   * ask CoreDNS for names (and Cilium inspects every DNS answer)
+#   * connect to api.github.com on 443
+# Everything else leaving pod-a is dropped. DNS lookups for other names are
+# REFUSED by Cilium's DNS proxy, so the app fails fast with a clear error.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: pod-a-egress-github-only
+spec:
+  endpointSelector:
+    matchLabels:
+      app: pod-a
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchName: "api.github.com"
+    - toFQDNs:
+        - matchName: "api.github.com"
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

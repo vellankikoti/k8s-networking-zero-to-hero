@@ -1,0 +1,40 @@
+# HTTPS for secure.pizza.local
+#  1) a Listener on 8443 that speaks HTTPS
+#  2) a Host that uses our certificate Secret and REDIRECTS plain HTTP to HTTPS
+#  3) a Mapping for that hostname
+# Create the Secret first (see the README):  kubectl -n emissary create secret tls pizza-tls ...
+apiVersion: getambassador.io/v3alpha1
+kind: Listener
+metadata:
+  name: https-listener
+  namespace: emissary
+spec:
+  port: 8443
+  protocol: HTTPS
+  securityModel: XFP
+  hostBinding:
+    namespace:
+      from: ALL
+---
+apiVersion: getambassador.io/v3alpha1
+kind: Host
+metadata:
+  name: secure-pizza
+  namespace: emissary
+spec:
+  hostname: "secure.pizza.local"
+  tlsSecret:
+    name: pizza-tls
+  requestPolicy:
+    insecure:
+      action: Redirect      # http://  ->  301  ->  https://
+---
+apiVersion: getambassador.io/v3alpha1
+kind: Mapping
+metadata:
+  name: secure-menu
+  namespace: pizza
+spec:
+  hostname: "secure.pizza.local"
+  prefix: /
+  service: menu-v1.pizza:80

@@ -1,0 +1,22 @@
+# Canary: when the customer calls "waiter", send 80% to v1 and 20% to v2.
+# parentRefs points at the Service the client calls (kind: Service, group: core).
+# Linkerd reads this Gateway API HTTPRoute and programs every client proxy.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: waiter-canary
+  namespace: food-court
+spec:
+  parentRefs:
+    - name: waiter
+      kind: Service
+      group: ""
+      port: 80
+  rules:
+    - backendRefs:
+        - name: waiter
+          port: 80
+          weight: 80
+        - name: waiter-v2
+          port: 80
+          weight: 20

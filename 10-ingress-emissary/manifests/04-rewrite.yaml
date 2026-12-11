@@ -1,0 +1,25 @@
+# By default Emissary REWRITES the matched prefix to "/".
+#   /menu/specials  -> backend sees  /specials
+# Here we keep the original path instead (rewrite: "") and add a second example
+# that rewrites /v1/orders/... to the httpbin path /anything/...
+apiVersion: getambassador.io/v3alpha1
+kind: Mapping
+metadata:
+  name: keep-path
+  namespace: pizza
+spec:
+  hostname: "*"
+  prefix: /keep/
+  rewrite: ""                 # do NOT touch the path
+  service: menu-v1.pizza:80
+---
+apiVersion: getambassador.io/v3alpha1
+kind: Mapping
+metadata:
+  name: v1-orders
+  namespace: pizza
+spec:
+  hostname: "*"
+  prefix: /v1/orders/
+  rewrite: /anything/         # /v1/orders/42 -> /anything/42
+  service: orders.pizza:80

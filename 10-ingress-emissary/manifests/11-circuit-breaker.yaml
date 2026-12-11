@@ -1,0 +1,18 @@
+# Circuit breaker: never let more than 2 requests be "in flight" to orders
+# at the same time (and no waiting queue). Extra requests are rejected
+# instantly with 503 instead of piling up and melting the kitchen.
+apiVersion: getambassador.io/v3alpha1
+kind: Mapping
+metadata:
+  name: orders-breaker
+  namespace: pizza
+spec:
+  hostname: "*"
+  prefix: /breaker/
+  service: orders.pizza:80
+  circuit_breakers:
+    - priority: default
+      max_connections: 2
+      max_pending_requests: 1
+      max_requests: 2
+      max_retries: 0

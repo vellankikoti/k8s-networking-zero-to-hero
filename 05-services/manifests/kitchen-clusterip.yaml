@@ -1,0 +1,16 @@
+# ClusterIP Service = a stable name + virtual IP in front of all Pods
+# labeled app=kitchen. Inside the cluster you can now call:
+#   http://kitchen                        (same namespace)
+#   http://kitchen.default.svc.cluster.local   (full name, from anywhere)
+apiVersion: v1
+kind: Service
+metadata:
+  name: kitchen
+spec:
+  type: ClusterIP          # the default type (you can leave this line out)
+  selector:
+    app: kitchen           # "send traffic to every READY Pod with this label"
+  ports:
+    - name: http
+      port: 80             # the port clients call on the Service
+      targetPort: 80       # the port the container actually listens on

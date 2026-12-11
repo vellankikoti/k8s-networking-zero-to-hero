@@ -1,0 +1,38 @@
+# The PIZZA SHOP: our frontend. Every second it sends an order to
+# $KITCHEN_URL and prints whether the order was delivered.
+#   ✅ 10:00:01 order cooked by kitchen-7d9c...   (success)
+#   ❌ 10:00:02 kitchen unreachable at http://... (failure)
+# Watch it live with:  kubectl logs -f deploy/pizza-shop
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pizza-shop
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: pizza-shop
+  template:
+    metadata:
+      labels:
+        app: pizza-shop
+    spec:
+      terminationGracePeriodSeconds: 1   # stop quickly when we change settings
+      containers:
+        - name: shop
+          image: nicolaka/netshoot
+          env:
+            - name: KITCHEN_URL
+              value: "http://CHANGE-ME"   # we set the real value with kubectl set env
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              while true; do
+                COOK=$(curl -s --max-time 2 "$KITCHEN_URL" | grep '^Hostname:' | cut -d' ' -f2)
+                if [ -n "$COOK" ]; then
+                  echo "✅ $(date +%T) order cooked by $COOK"
+                else
+                  echo "❌ $(date +%T) kitchen unreachable at $KITCHEN_URL"
+                fi
+                sleep 1
+              done

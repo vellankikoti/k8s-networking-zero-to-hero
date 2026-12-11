@@ -1,0 +1,26 @@
+# Turn on DNS X-ray for every Pod in the "default" namespace.
+# The "dns" rule sends DNS packets through Cilium's DNS proxy, so Hubble can
+# show every query name and answer. matchPattern "*" = allow ALL names
+# (we only want to watch, not block).
+# toEntities: all  -> still allow every other kind of egress traffic.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: dns-visibility
+  namespace: default
+spec:
+  endpointSelector: {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toEntities:
+        - all

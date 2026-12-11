@@ -1,0 +1,14 @@
+# Tetragon TracingPolicy #1 — OBSERVE.
+# Hook the kernel function tcp_connect() and report every outgoing TCP
+# connection made by any process in any Pod, with the full process tree.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: watch-tcp-connect
+spec:
+  kprobes:
+    - call: "tcp_connect"
+      syscall: false
+      args:
+        - index: 0
+          type: "sock"

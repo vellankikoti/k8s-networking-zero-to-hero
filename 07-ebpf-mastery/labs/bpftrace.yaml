@@ -1,0 +1,33 @@
+# bpftrace = "awk for the kernel". Write one-line eBPF programs and see
+# results instantly. Privileged + hostPID so it can watch every process.
+#
+# ⚠️  Lab only. Never run privileged host Pods like this in production.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bpftrace
+  namespace: kube-system
+spec:
+  nodeSelector:
+    kubernetes.io/hostname: k8s-net-hero-worker
+  hostNetwork: true
+  hostPID: true
+  containers:
+    - name: bpftrace
+      image: quay.io/iovisor/bpftrace:latest
+      command: ["sleep", "infinity"]
+      securityContext:
+        privileged: true
+      volumeMounts:
+        - name: debugfs
+          mountPath: /sys/kernel/debug
+        - name: modules
+          mountPath: /lib/modules
+          readOnly: true
+  volumes:
+    - name: debugfs
+      hostPath:
+        path: /sys/kernel/debug
+    - name: modules
+      hostPath:
+        path: /lib/modules

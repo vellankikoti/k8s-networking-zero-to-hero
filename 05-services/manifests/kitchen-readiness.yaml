@@ -1,0 +1,33 @@
+# The same kitchen, now with a READINESS PROBE.
+# Every 2 seconds the kubelet asks each Pod "GET /health — are you OK?".
+# If a Pod answers with an error, it is marked NOT READY and the Service
+# immediately stops sending it customers (it is removed from the EndpointSlice).
+# The Pod is NOT restarted: it just sits on the bench until it feels better.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kitchen
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: kitchen
+  template:
+    metadata:
+      labels:
+        app: kitchen
+    spec:
+      containers:
+        - name: whoami
+          image: traefik/whoami:v1.11
+          env:
+            - name: WHOAMI_NAME
+              value: "kitchen"
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 80
+            periodSeconds: 2
+            failureThreshold: 1

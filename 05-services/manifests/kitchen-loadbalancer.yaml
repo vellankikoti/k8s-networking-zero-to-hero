@@ -1,0 +1,17 @@
+# LoadBalancer = NodePort + a real external IP.
+# In the cloud, AWS/GCP/Azure hand out that IP. On kind, Cilium does it:
+#   CiliumLoadBalancerIPPool    -> which IPs Cilium may hand out
+#   CiliumL2AnnouncementPolicy  -> Cilium answers ARP "who has 172.18.255.200?"
+#                                  so other machines on the Docker network find it
+apiVersion: v1
+kind: Service
+metadata:
+  name: kitchen-lb
+spec:
+  type: LoadBalancer
+  selector:
+    app: kitchen
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80

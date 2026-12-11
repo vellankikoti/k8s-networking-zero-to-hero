@@ -1,0 +1,93 @@
+# "Slice of Heaven" pizza shop — the backends our API gateway will route to.
+#   menu-v1  : the current menu         (traefik/whoami, prints its name + headers)
+#   menu-v2  : the NEW menu (canary)    (traefik/whoami)
+#   orders   : a moody order service    (go-httpbin: can be slow / fail on demand)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pizza
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu-v1
+  namespace: pizza
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: menu, version: v1}
+  template:
+    metadata:
+      labels: {app: menu, version: v1}
+    spec:
+      containers:
+        - name: whoami
+          image: traefik/whoami:v1.11
+          env:
+            - {name: WHOAMI_NAME, value: "menu-v1 (classic margherita)"}
+          ports: [{containerPort: 80}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: menu-v1
+  namespace: pizza
+spec:
+  selector: {app: menu, version: v1}
+  ports: [{name: http, port: 80, targetPort: 80}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu-v2
+  namespace: pizza
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: menu, version: v2}
+  template:
+    metadata:
+      labels: {app: menu, version: v2}
+    spec:
+      containers:
+        - name: whoami
+          image: traefik/whoami:v1.11
+          env:
+            - {name: WHOAMI_NAME, value: "menu-v2 (NEW pineapple special)"}
+          ports: [{containerPort: 80}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: menu-v2
+  namespace: pizza
+spec:
+  selector: {app: menu, version: v2}
+  ports: [{name: http, port: 80, targetPort: 80}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders
+  namespace: pizza
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: orders}
+  template:
+    metadata:
+      labels: {app: orders}
+    spec:
+      containers:
+        - name: httpbin
+          image: mccutchen/go-httpbin:2.26.0
+          ports: [{containerPort: 8080}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: orders
+  namespace: pizza
+spec:
+  selector: {app: orders}
+  ports: [{name: http, port: 80, targetPort: 8080}]

@@ -1,0 +1,18 @@
+# ONE Pod, TWO containers. They share a single network namespace:
+# same IP, same eth0, same "localhost". The sidecar reaches nginx on
+# localhost:80 even though nginx runs in a different container.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: roommates
+spec:
+  nodeSelector:
+    kubernetes.io/hostname: k8s-net-hero-worker
+  containers:
+    - name: nginx
+      image: nginx:alpine
+      ports:
+        - containerPort: 80
+    - name: sidecar
+      image: nicolaka/netshoot
+      command: ["sleep", "infinity"]

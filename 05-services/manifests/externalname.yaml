@@ -1,0 +1,11 @@
+# ExternalName = a DNS nickname. No IP, no proxy, no load balancing.
+# Pods that look up "pizza-recipes" get a CNAME pointing to example.com.
+# Handy to give an outside database/API an in-cluster name you can
+# later swap for a real in-cluster Service without touching app config.
+apiVersion: v1
+kind: Service
+metadata:
+  name: pizza-recipes
+spec:
+  type: ExternalName
+  externalName: example.com

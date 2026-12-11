@@ -1,0 +1,13 @@
+# Two containers in one Pod that BOTH want port 80.
+# Because they share one network namespace, the second one cannot bind
+# the port and crashes. (Roommates cannot both own the same bathroom.)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: port-clash
+spec:
+  containers:
+    - name: nginx-1
+      image: nginx:alpine
+    - name: nginx-2
+      image: nginx:alpine

@@ -1,0 +1,16 @@
+# Same toolbox Pod, but with ndots lowered to 2.
+# "api.github.com" has 2 dots, which is >= 2, so the resolver tries the
+# real name FIRST: 1 query instead of 4.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: dns-fixed
+spec:
+  dnsConfig:
+    options:
+      - name: ndots
+        value: "2"
+  containers:
+    - name: netshoot
+      image: nicolaka/netshoot
+      command: ["sleep", "infinity"]

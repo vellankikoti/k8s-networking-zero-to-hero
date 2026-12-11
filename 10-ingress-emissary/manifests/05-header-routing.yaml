@@ -1,0 +1,13 @@
+# Beta testers send "x-beta-tester: yes" and see the NEW menu.
+# Everybody else keeps getting menu-v1 from the "menu" Mapping (02-mapping-basic.yaml).
+apiVersion: getambassador.io/v3alpha1
+kind: Mapping
+metadata:
+  name: menu-beta
+  namespace: pizza
+spec:
+  hostname: "*"
+  prefix: /menu/
+  headers:
+    x-beta-tester: "yes"
+  service: menu-v2.pizza:80

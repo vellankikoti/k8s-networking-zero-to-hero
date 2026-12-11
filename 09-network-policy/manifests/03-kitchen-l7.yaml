@@ -1,0 +1,35 @@
+# Step 3: go beyond IPs and ports. A CiliumNetworkPolicy that understands HTTP.
+# pod-a (our tester) may call the kitchen, but ONLY:
+#   GET /            (see the menu)
+#   GET /api/...     (read-only API)
+# Anything else (POST, /admin, ...) gets "403 Access denied" from Cilium's
+# built-in Envoy proxy. pizza-shop keeps full access via rule 2.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: kitchen-l7
+spec:
+  endpointSelector:
+    matchLabels:
+      app: kitchen
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app: pod-a
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
+          rules:
+            http:
+              - method: GET
+                path: "/"
+              - method: GET
+                path: "/api/.*"
+    - fromEndpoints:
+        - matchLabels:
+            app: pizza-shop
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP

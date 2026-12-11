@@ -1,0 +1,118 @@
+# "Food Court" app for the service mesh labs.
+#   customer  : a netshoot Pod that places orders (our client)
+#   waiter    : whoami v1 (stable)      -> Service "waiter"
+#   waiter-v2 : whoami v2 (new hire)    -> Service "waiter-v2"
+#   chef      : go-httpbin (can be slow / fail on demand) -> Service "chef"
+# Each workload gets its OWN ServiceAccount, because Linkerd's mTLS identity
+# is the ServiceAccount (not the IP!).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: food-court
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: customer, namespace: food-court}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: waiter, namespace: food-court}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: chef, namespace: food-court}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: customer
+  namespace: food-court
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: customer}}
+  template:
+    metadata:
+      labels: {app: customer}
+    spec:
+      serviceAccountName: customer
+      containers:
+        - name: netshoot
+          image: nicolaka/netshoot
+          command: ["sleep", "infinity"]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: waiter
+  namespace: food-court
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: waiter, version: v1}}
+  template:
+    metadata:
+      labels: {app: waiter, version: v1}
+    spec:
+      serviceAccountName: waiter
+      containers:
+        - name: whoami
+          image: traefik/whoami:v1.11
+          env: [{name: WHOAMI_NAME, value: "waiter-v1 (polite)"}]
+          ports: [{containerPort: 80}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: waiter, namespace: food-court}
+spec:
+  selector: {app: waiter, version: v1}
+  ports: [{name: http, port: 80, targetPort: 80}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: waiter-v2
+  namespace: food-court
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: waiter, version: v2}}
+  template:
+    metadata:
+      labels: {app: waiter, version: v2}
+    spec:
+      serviceAccountName: waiter
+      containers:
+        - name: whoami
+          image: traefik/whoami:v1.11
+          env: [{name: WHOAMI_NAME, value: "waiter-v2 (new hire, tells jokes)"}]
+          ports: [{containerPort: 80}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: waiter-v2, namespace: food-court}
+spec:
+  selector: {app: waiter, version: v2}
+  ports: [{name: http, port: 80, targetPort: 80}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chef
+  namespace: food-court
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: chef}}
+  template:
+    metadata:
+      labels: {app: chef}
+    spec:
+      serviceAccountName: chef
+      containers:
+        - name: httpbin
+          image: mccutchen/go-httpbin:2.26.0
+          ports: [{containerPort: 8080}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: chef, namespace: food-court}
+spec:
+  selector: {app: chef}
+  ports: [{name: http, port: 80, targetPort: 8080}]

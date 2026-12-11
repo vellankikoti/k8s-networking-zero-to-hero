@@ -1,0 +1,17 @@
+# A HEADLESS Service: clusterIP: None.
+# No virtual IP, no load balancing. DNS answers with EVERY ready Pod IP,
+# and the client picks one itself. Compare:
+#   dig +short kitchen           -> 1 address  (the ClusterIP)
+#   dig +short kitchen-headless  -> 3 addresses (the Pods)
+apiVersion: v1
+kind: Service
+metadata:
+  name: kitchen-headless
+spec:
+  clusterIP: None
+  selector:
+    app: kitchen
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
