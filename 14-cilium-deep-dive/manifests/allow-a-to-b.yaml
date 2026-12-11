@@ -1,0 +1,18 @@
+# Only Pods labelled app=pod-a may reach pod-b, and only on TCP/80.
+# Used in Module 14 Part 3 to watch identities land in pod-b's eBPF policy map.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-a-to-b
+spec:
+  endpointSelector:
+    matchLabels:
+      app: pod-b
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app: pod-a
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP

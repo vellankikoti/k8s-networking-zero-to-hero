@@ -383,3 +383,7 @@ linkerd viz edges deploy -n NS                                     # is it mTLS?
 - Fix one thing at a time and re-test: a **changing** error means progress.
 
 🎓 **Congratulations!** You've gone from "what is a network namespace?" to debugging production incidents with eBPF, Hubble, an API gateway and a service mesh. Go back to the [course home](../README.md) for the full map, and re-run any module whenever you want to touch it again.
+
+**Ready for the mastery track?** The next three modules take Calico, Cilium and eBPF apart, one command at a time.
+
+**Next →** [Module 13: Calico Deep Dive — BGP, Blocks, Fake Gateways and iptables](../13-calico-deep-dive/README.md)

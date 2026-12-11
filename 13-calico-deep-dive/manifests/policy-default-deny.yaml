@@ -1,0 +1,8 @@
+# Standard Kubernetes NetworkPolicy: nobody may talk TO web-b / web-c.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: web-default-deny
+spec:
+  podSelector: {matchLabels: {role: web}}
+  policyTypes: [Ingress]

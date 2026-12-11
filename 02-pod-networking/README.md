@@ -15,6 +15,7 @@
 - [ ] How to find the **node side** of a Pod's cable (`lxc…`) and the gateway (`cilium_host`)
 - [ ] The **Kubernetes network model**: the 4 rules every CNI must follow
 - [ ] What happens, step by step, when the kubelet calls the **CNI plugin**
+- [ ] Why some `kube-system` Pods have the **node's IP** (`hostNetwork`) and others a Pod IP
 
 ---
 
@@ -356,6 +357,118 @@ The visitor is `10.244.2.110` = **`pod-a`'s real IP**, even though it came from 
 
 ---
 
+## Step 7 — The `kube-system` mystery: why do some Pods have the NODE's IP? 🕵️
+
+Run this and look closely at the **IP** column next to the **NODE** column:
+
+```bash
+kubectl get nodes -o custom-columns=NODE:.metadata.name,NODE_IP:.status.addresses[0].address
+kubectl get pods -A -o custom-columns=NAMESPACE:.metadata.namespace,POD:.metadata.name,IP:.status.podIP,NODE:.spec.nodeName,HOST_NETWORK:.spec.hostNetwork
+```
+
+Expected shape (your IPs and suffixes differ):
+
+```text
+NODE                         NODE_IP
+k8s-net-hero-control-plane   172.18.0.3
+k8s-net-hero-worker          172.18.0.4
+k8s-net-hero-worker2         172.18.0.2
+
+NAMESPACE     POD                                          IP             NODE                         HOST_NETWORK
+default       pod-a                                        10.244.2.110   k8s-net-hero-worker          <none>
+kube-system   cilium-7xk2p                                 172.18.0.4     k8s-net-hero-worker          true
+kube-system   cilium-envoy-q8l4d                           172.18.0.4     k8s-net-hero-worker          true
+kube-system   cilium-operator-5d8c7b9f6-x2ktn              172.18.0.2     k8s-net-hero-worker2         true
+kube-system   coredns-7db6d8ff4d-9kq2v                     10.244.1.45    k8s-net-hero-worker2         <none>
+kube-system   etcd-k8s-net-hero-control-plane              172.18.0.3     k8s-net-hero-control-plane   true
+kube-system   hubble-relay-6f9c8d7b5-l7wqp                 10.244.2.17    k8s-net-hero-worker          <none>
+kube-system   kube-apiserver-k8s-net-hero-control-plane    172.18.0.3     k8s-net-hero-control-plane   true
+...
+```
+
+Three different kinds of IP in one namespace:
+
+| What you see | Who | Why |
+|---|---|---|
+| **The control-plane node's IP** | `etcd`, `kube-apiserver`, `kube-scheduler`, `kube-controller-manager` | They are **static Pods** that kubeadm puts on the control-plane node with `hostNetwork: true`. They must work **before any CNI exists**: the CNI itself needs the API server to start! |
+| **Each node's own IP** | `cilium`, `cilium-envoy` (and on other clusters `calico-node`, `kube-proxy`, `kube-flannel`) | DaemonSets with `hostNetwork: true`, one per node. They **build** the Pod network, so they can't live inside it (you can't use the road while you're still paving it). They also need to program the **node's** interfaces, routes and eBPF. |
+| **An IP from the Pod CIDR** (`10.244.x.x`) | `coredns`, `hubble-relay`, `hubble-ui`, your apps | Normal Pods. They get their own network namespace and a veth cable from the CNI. That's why CoreDNS was **`Pending`** in Module 00 until Cilium arrived. |
+
+> 💡 **The Calico question everybody asks:** on Killercoda-style clusters you see `calico-node` Pods with the node's IP, and wonder whether Calico Pods and nodes "share" IPs. They do share the node's IP, but only because `calico-node` runs with `hostNetwork: true`. It's exactly the same thing as `cilium` here. You'll prove it on a real Calico cluster in [Module 13](../13-calico-deep-dive/README.md).
+
+`hostNetwork: true` is one line in a Pod spec. Let's prove what it really does.
+
+### Proof 1: same network namespace as the node
+
+Every network namespace has a unique number (an inode). Same number = same namespace.
+
+```bash
+kubectl apply -f 02-pod-networking/manifests/host-network.yaml
+kubectl wait --for=condition=Ready pod/host-web --timeout=120s
+kubectl get pod host-web -o wide           # IP = the worker NODE's IP
+
+docker exec k8s-net-hero-worker readlink /proc/self/ns/net   # the node
+kubectl exec host-web -- readlink /proc/self/ns/net          # the hostNetwork Pod
+kubectl exec pod-b    -- readlink /proc/self/ns/net          # a normal Pod
+```
+
+```text
+net:[4026532613]    ← node
+net:[4026532613]    ← host-web: SAME number = same namespace
+net:[4026533171]    ← pod-b: different = its own namespace
+```
+
+### Proof 2: it sees the node's interfaces, not an `eth0` veth
+
+```bash
+kubectl exec host-web -- ls /sys/class/net     # every network interface this Pod can see
+kubectl exec pod-b    -- ls /sys/class/net
+```
+
+`host-web` lists the node's `eth0`, `cilium_host`, `cilium_net`, `cilium_vxlan` and an `lxc…` cable for every Pod on the node. `pod-b` lists only `eth0` and `lo`, exactly like Step 2.
+
+### Proof 3: it listens on the node's port
+
+```bash
+NODE_IP=$(kubectl get pod host-web -o jsonpath='{.status.podIP}')
+docker exec k8s-net-hero-control-plane curl -s -o /dev/null -w "%{http_code}\n" http://$NODE_IP:80
+```
+
+```text
+200
+```
+
+nginx answered on the **node's** IP. No Service, no NodePort, no CNI involved.
+
+### 💥 Break it: two hostNetwork Pods, one port
+
+```bash
+kubectl get pod host-web-2
+kubectl describe pod host-web-2 | grep -A3 Events
+```
+
+```text
+NAME         READY   STATUS    RESTARTS   AGE
+host-web-2   0/1     Pending   0          40s
+  Warning  FailedScheduling  ...  0/3 nodes are available: 1 node(s) didn't have free ports for the requested pod ports...
+```
+
+Normal Pods each have their own port 80 (own namespace). hostNetwork Pods **share the node's ports**, so the scheduler refuses to put two of them on one node. This is why you can't run two `kube-proxy`s, or two CNI agents, on one node.
+
+> ⚠️ **Production gotchas with `hostNetwork`:**
+> - **No NetworkPolicy isolation**: policies select Pods by their Pod IP; a hostNetwork Pod *is* the node (Cilium calls it `reserved:host`, Module 09).
+> - **Port clashes** with anything else on the node, as you just saw.
+> - **DNS**: a hostNetwork Pod uses the node's `/etc/resolv.conf` unless you set `dnsPolicy: ClusterFirstWithHostNet` (Module 06).
+> - **Security**: it can sniff every packet on the node. Only infrastructure (CNI, kube-proxy, monitoring agents) should use it.
+
+Clean up:
+
+```bash
+kubectl delete -f 02-pod-networking/manifests/host-network.yaml
+```
+
+---
+
 ## Keep these Pods
 
 `pod-a`, `pod-b` and `pod-c` are used in Module 03. Delete only the extra one:
@@ -373,6 +486,7 @@ kubectl delete pod roommates
 - The node side of the cable is an **`lxc…`** device with an **eBPF program** attached. The "gateway MAC" the Pod sees is the `lxc` device's MAC.
 - All containers in a Pod share **one network namespace**, held open by **`pause`** → they share IP and ports and talk over `localhost`.
 - The kubelet → containerd → **`cilium-cni ADD`** chain wires everything up for each new Pod.
+- **`hostNetwork: true`** Pods (control plane, CNI agents, kube-proxy) skip all of this and use the **node's** namespace and IP. Only normal Pods, like CoreDNS and your apps, get Pod CIDR IPs.
 
 <details>
 <summary><b>🧠 Quiz (click to see answers)</b></summary>
@@ -386,6 +500,9 @@ kubectl delete pod roommates
 4. **What does `eth0@if75` tell you?**
    It's a veth end whose peer has interface index 75 in another namespace (the node's `lxc…` device).
 5. **Two containers in a Pod both listen on 8080. What happens?** The second one fails to bind: `Address in use`.
+6. **Why does `kube-apiserver` show the control-plane node's IP, but CoreDNS shows a `10.244.x.x` IP?**
+   The API server is a static Pod with `hostNetwork: true` (it must run before any CNI exists). CoreDNS is a normal Pod that gets its IP from the CNI.
+7. **Why can't the CNI agent itself run as a normal Pod?** Normal Pods need the CNI to get a network. The agent that builds the network can't wait for itself, so it uses the node's network.
 
 </details>
 

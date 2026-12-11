@@ -1,0 +1,37 @@
+# Tells the Tigera operator HOW to run Calico on this cluster.
+apiVersion: operator.tigera.io/v1
+kind: Installation
+metadata:
+  name: default
+spec:
+  calicoNetwork:
+    bgp: Enabled                    # nodes tell each other "these Pod IPs live with me" (BGP)
+    linuxDataplane: Iptables        # Felix programs iptables (the classic Calico dataplane)
+    nodeAddressAutodetectionV4:
+      interface: eth0               # kind nodes: eth0 is the Docker 'kind' network
+    ipPools:
+      - name: default-ipv4-ippool
+        cidr: 192.168.0.0/16        # must match podSubnet in kind-calico.yaml
+        blockSize: 26               # each node grabs /26 blocks (64 IPs), not one /24
+        encapsulation: None         # NO tunnel: plain routed packets (works because all
+                                    # kind nodes share one L2 network). Part 6 adds VXLAN.
+        natOutgoing: Enabled        # Pods -> internet get SNATed to the node IP
+        nodeSelector: all()
+---
+# The Calico API server: lets you use 'kubectl get ippools' etc.
+apiVersion: operator.tigera.io/v1
+kind: APIServer
+metadata:
+  name: default
+spec: {}
+---
+# Goldmane (flow aggregator) + Whisker (flow UI): Calico's answer to Hubble.
+apiVersion: operator.tigera.io/v1
+kind: Goldmane
+metadata:
+  name: default
+---
+apiVersion: operator.tigera.io/v1
+kind: Whisker
+metadata:
+  name: default
