@@ -74,7 +74,7 @@ chmod +x scripts/*.sh
 ./scripts/install-prereqs.sh
 ```
 
-> On Linux, if Docker was just installed, run `newgrp docker` (or log out and in) so your shell can use Docker without `sudo`.
+> **Linux + fresh Docker install?** The script adds you to the `docker` group so you don't need `sudo`. Linux only applies new group membership to *new* login sessions, so your *current* terminal can't use `docker` yet. `./scripts/setup-cluster.sh` handles this by itself. If you want to type `docker`/`kind` commands by hand, run `newgrp docker` once (or log out and back in). If Docker was already set up, you can ignore this.
 
 Check everything:
 
@@ -313,12 +313,25 @@ cilium connectivity test
 
 ---
 
-## The lazy way (after you've done it by hand once)
+## Two ways to build it — pick one
+
+| | **A. Learn it (recommended first time)** | **B. Speed run** |
+|---|---|---|
+| For | You want to understand *why* each step exists | You already know kind + CNI + Cilium, or you're rebuilding after a cleanup |
+| How | Follow **Steps 2 → 6** above, typing every command | `./scripts/setup-cluster.sh` |
+| You will see | Nodes `NotReady` → you install Cilium → nodes `Ready` | The same journey, narrated, in ~3 minutes |
 
 ```bash
-./scripts/setup-cluster.sh   # Steps 3–5 in one go
-./scripts/cleanup-all.sh     # delete everything
+./scripts/setup-cluster.sh              # run straight through
+GUIDED=1 ./scripts/setup-cluster.sh     # pause after each step so you can read it
+./scripts/cleanup-all.sh                # delete everything
 ```
+
+The script performs exactly **Steps 3, 4 and 5** of this README and prints the same evidence (`NotReady` + empty `/etc/cni/net.d/` → install Cilium → `Ready` + `05-cilium.conflist`).
+
+> ⚠️ **Don't be surprised:** if you read Step 3 *after* running the script, your nodes are already `Ready`, so your screen won't match the `NotReady` output shown there. That's not a bug: the script already installed Cilium (Step 4) for you. The `NotReady` snapshot is printed in the script's Step 2 output (scroll up) and you can reproduce it any time: `./scripts/cleanup-all.sh`, then follow Steps 3–4 by hand.
+
+**Rule of thumb:** if you can explain what a CNI is and why a fresh cluster is `NotReady`, run the script. If not, do Steps 3–4 by hand once, then use the script forever after.
 
 ---
 
