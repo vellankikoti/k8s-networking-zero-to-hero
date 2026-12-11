@@ -1,0 +1,17 @@
+# 70 tiny Pods pinned to ONE node: more than one /26 block (64 IPs) holds.
+# Watch Calico IPAM hand that node a second block.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: crowd
+spec:
+  replicas: 70
+  selector: {matchLabels: {app: crowd}}
+  template:
+    metadata: {labels: {app: crowd}}
+    spec:
+      nodeSelector: {kubernetes.io/hostname: calico-lab-worker2}
+      containers:
+        - name: pause
+          image: registry.k8s.io/pause:3.10
+          resources: {requests: {cpu: 1m, memory: 4Mi}}

@@ -1,0 +1,40 @@
+# A second address pool that uses a VXLAN tunnel, and a namespace whose Pods
+# take their IPs from it. Pods elsewhere keep using the plain-routed pool.
+apiVersion: projectcalico.org/v3
+kind: IPPool
+metadata:
+  name: vxlan-pool
+spec:
+  cidr: 10.10.0.0/16
+  blockSize: 26
+  vxlanMode: Always         # every packet between nodes is wrapped in UDP/4789
+  ipipMode: Never
+  natOutgoing: true
+  nodeSelector: all()
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tunnel
+  annotations:
+    cni.projectcalico.org/ipv4pools: '["vxlan-pool"]'   # Pods here use vxlan-pool
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: tun-a
+  namespace: tunnel
+spec:
+  nodeSelector: {kubernetes.io/hostname: calico-lab-worker}
+  containers:
+    - {name: netshoot, image: nicolaka/netshoot, command: ["sleep", "infinity"]}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: tun-c
+  namespace: tunnel
+spec:
+  nodeSelector: {kubernetes.io/hostname: calico-lab-worker2}
+  containers:
+    - {name: nginx, image: nginx:alpine}

@@ -14,6 +14,9 @@
 <rect id="e21" x="625" y="380" width="250" height="104" rx="14" fill="#E6F8FA" stroke="#0891B2" stroke-width="2"/>
 <rect id="e23" x="925" y="380" width="250" height="104" rx="14" fill="#F4EBFF" stroke="#9333EA" stroke-width="2"/>
 <rect id="e25" x="925" y="530" width="250" height="104" rx="14" fill="#FFFBEA" stroke="#EAB308" stroke-width="2"/>
+<rect id="e27" x="625" y="530" width="250" height="104" rx="14" fill="#FFF9F2" stroke="#FDBA74" stroke-width="2"/>
+<rect id="e29" x="325" y="530" width="250" height="104" rx="14" fill="#FFF5E6" stroke="#F59E0B" stroke-width="2"/>
+<rect id="e31" x="25" y="530" width="250" height="104" rx="14" fill="#FFF5E6" stroke="#F59E0B" stroke-width="2"/>
 <path class="edge" d="M 275 132.0 L 325 132.0" fill="none" stroke="#475569" stroke-width="2.2" marker-end="url(#a-gray)" stroke-linejoin="round"/>
 <path class="edge" d="M 575 132.0 L 625 132.0" fill="none" stroke="#475569" stroke-width="2.2" marker-end="url(#a-gray)" stroke-linejoin="round"/>
 <path class="edge" d="M 875 132.0 L 925 132.0" fill="none" stroke="#475569" stroke-width="2.2" marker-end="url(#a-gray)" stroke-linejoin="round"/>
@@ -26,6 +29,9 @@
 <path class="edge" d="M 575 432.0 L 625 432.0" fill="none" stroke="#475569" stroke-width="2.2" marker-end="url(#a-gray)" stroke-linejoin="round"/>
 <path class="edge" d="M 875 432.0 L 925 432.0" fill="none" stroke="#475569" stroke-width="2.2" marker-end="url(#a-gray)" stroke-linejoin="round"/>
 <path class="edge" d="M 1050.0 484 L 1050.0 530" fill="none" stroke="#475569" stroke-width="2.2" marker-end="url(#a-gray)" stroke-linejoin="round"/>
+<path class="edge" d="M 925 582.0 L 875 582.0" fill="none" stroke="#475569" stroke-width="2.2" marker-end="url(#a-gray)" stroke-linejoin="round"/>
+<path class="edge" d="M 625 582.0 L 575 582.0" fill="none" stroke="#475569" stroke-width="2.2" marker-end="url(#a-gray)" stroke-linejoin="round"/>
+<path class="edge" d="M 325 582.0 L 275 582.0" fill="none" stroke="#475569" stroke-width="2.2" marker-end="url(#a-gray)" stroke-linejoin="round"/>
 <rect id="e2" x="42.8" y="92.0" width="36.4" height="24" rx="12.0" fill="#3B82F6" stroke="#3B82F6"/>
 <rect id="e4" x="342.8" y="92.0" width="36.4" height="24" rx="12.0" fill="#FDBA74" stroke="#FDBA74"/>
 <rect id="e6" x="642.8" y="92.0" width="36.4" height="24" rx="12.0" fill="#3B82F6" stroke="#3B82F6"/>
@@ -39,7 +45,10 @@
 <rect id="e22" x="642.8" y="392.0" width="36.4" height="24" rx="12.0" fill="#0891B2" stroke="#0891B2"/>
 <rect id="e24" x="942.8" y="392.0" width="36.4" height="24" rx="12.0" fill="#9333EA" stroke="#9333EA"/>
 <rect id="e26" x="942.8" y="542.0" width="36.4" height="24" rx="12.0" fill="#3B82F6" stroke="#3B82F6"/>
-<text x="600.0" y="34" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#0F172A" text-anchor="middle" dominant-baseline="middle" >Your learning path: 13 modules, zero to hero</text>
+<rect id="e28" x="642.8" y="542.0" width="36.4" height="24" rx="12.0" fill="#FDBA74" stroke="#FDBA74"/>
+<rect id="e30" x="342.8" y="542.0" width="36.4" height="24" rx="12.0" fill="#F59E0B" stroke="#F59E0B"/>
+<rect id="e32" x="42.8" y="542.0" width="36.4" height="24" rx="12.0" fill="#F59E0B" stroke="#F59E0B"/>
+<text x="600.0" y="34" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#0F172A" text-anchor="middle" dominant-baseline="middle" >Your learning path: 16 modules, zero to hero</text>
 <text x="61" y="104" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="middle" data-box="e2" data-pill="1">00</text>
 <text x="150.0" y="136" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#1F2937" text-anchor="middle" dominant-baseline="middle" data-box="e1">Lab Setup</text>
 <text x="150.0" y="162" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#334155" text-anchor="middle" dominant-baseline="middle" data-box="e1">kind + Cilium + Hubble</text>
@@ -79,4 +88,13 @@
 <text x="961" y="554" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="middle" data-box="e26" data-pill="1">12</text>
 <text x="1050.0" y="586" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#713F12" text-anchor="middle" dominant-baseline="middle" data-box="e25">3 AM Debugging</text>
 <text x="1050.0" y="612" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#334155" text-anchor="middle" dominant-baseline="middle" data-box="e25">war stories</text>
+<text x="661" y="554" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="middle" data-box="e28" data-pill="1">13</text>
+<text x="750.0" y="586" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#7C2D12" text-anchor="middle" dominant-baseline="middle" data-box="e27">Calico Deep Dive</text>
+<text x="750.0" y="612" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#334155" text-anchor="middle" dominant-baseline="middle" data-box="e27">BGP, blocks, iptables</text>
+<text x="361" y="554" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="middle" data-box="e30" data-pill="1">14</text>
+<text x="450.0" y="586" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#7C2D12" text-anchor="middle" dominant-baseline="middle" data-box="e29">Cilium Deep Dive</text>
+<text x="450.0" y="612" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#334155" text-anchor="middle" dominant-baseline="middle" data-box="e29">identities, WireGuard</text>
+<text x="61" y="554" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="middle" data-box="e32" data-pill="1">15</text>
+<text x="150.0" y="586" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#7C2D12" text-anchor="middle" dominant-baseline="middle" data-box="e31">eBPF with Python</text>
+<text x="150.0" y="612" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" fill="#334155" text-anchor="middle" dominant-baseline="middle" data-box="e31">build a network X-ray</text>
 </svg>

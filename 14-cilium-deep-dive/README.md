@@ -1,0 +1,504 @@
+# Module 14 — Cilium Deep Dive: Read Its Brain, Change Its Mind
+
+> **Goal:** stop treating Cilium as a black box. You'll open the agent, read its configuration, follow a Pod's **security identity** from labels to an eBPF map entry, kill the agent **while traffic flows** (and see nothing break), switch the whole cluster from **VXLAN tunnel to native routing** live, turn on **WireGuard encryption** and prove it on the wire, and catch the socket load balancer making Service IPs disappear.
+
+> **Take it after:** Modules 00–09 (you need Pods, VXLAN, Services, eBPF basics and policy). It uses the Cilium cluster from Module 00 and `pod-a`, `pod-b`, `pod-c` from Module 02.
+
+> 📝 **About the outputs:** IPs, identity numbers and Pod suffixes differ on your machine. The outputs show the **shape** to look for, for Cilium **1.20**.
+
+---
+
+## What you will learn
+
+- [ ] The **parts** of Cilium (agent, operator, CNI plugin, Envoy, Hubble) and where each runs
+- [ ] How to read Cilium's **real configuration** and health like an operator
+- [ ] **Identities**: labels → number → eBPF policy map, and what happens when labels change
+- [ ] **Conntrack and NAT** tables: the kernel's memory of every connection
+- [ ] Why **killing the agent doesn't kill traffic**
+- [ ] **Tunnel vs native routing**, switched live, captured on the wire
+- [ ] **WireGuard** transparent encryption, proven with `tcpdump`
+- [ ] The **socket load balancer**: why a Service IP never shows up on the wire from the node
+- [ ] The production **toolbox**: `cilium-dbg`, `cilium sysdump`, `cilium connectivity test`
+
+---
+
+## The story: the head chef and the recipe cards 👨‍🍳
+
+The **Cilium agent** is a head chef. Every few seconds it reads the orders from head office (the Kubernetes API: Pods, Services, policies) and writes **recipe cards** for the line cooks (eBPF programs and maps in the kernel).
+
+The line cooks never talk to head office. They just follow the cards, millions of times per second.
+
+So what happens if the head chef walks out for five minutes? **The cooks keep cooking** from the cards they already have. Only *new* orders wait until the chef comes back. Keep that picture in mind; you'll prove it in Part 5.
+
+---
+
+## Before you start
+
+```bash
+kubectl config use-context kind-k8s-net-hero
+cilium status
+kubectl get pod pod-a pod-b pod-c -o wide       # from Module 02; re-apply 02-pod-networking/manifests/pods.yaml if missing
+```
+
+The agent we'll talk to most is the one on `worker` (where `pod-a` and `pod-b` live). Make a shortcut:
+
+```bash
+CILIUM_W=$(kubectl -n kube-system get pod -l k8s-app=cilium \
+  --field-selector spec.nodeName=k8s-net-hero-worker -o jsonpath='{.items[0].metadata.name}')
+alias cw="kubectl -n kube-system exec $CILIUM_W -c cilium-agent --"
+cw cilium-dbg version
+```
+
+> 💡 Inside the agent the tool is **`cilium-dbg`** (the agent's debug CLI). On your laptop, **`cilium`** is a different tool (the installer/status CLI). Two names, two jobs.
+
+---
+
+## Part 1 — Anatomy: who runs where
+
+```bash
+kubectl -n kube-system get ds,deploy -l app.kubernetes.io/part-of=cilium
+kubectl -n kube-system get pods -o wide | grep -E "NAME|cilium|hubble"
+```
+
+| Part | Kind | Runs | Network | Job |
+|---|---|---|---|---|
+| `cilium` (agent) | DaemonSet | every node | **host** | Watches the API, compiles and loads eBPF, manages endpoints, IPAM, policy |
+| `cilium-envoy` | DaemonSet | every node | **host** | L7 proxy for HTTP policy and visibility (Module 09) |
+| `cilium-operator` | Deployment | 1–2 Pods | **host** | Cluster-wide chores: node IP ranges, garbage-collecting identities, LB IPAM |
+| `cilium-cni` | a **binary** on each node | called by the kubelet | — | Plugs a new Pod in (Module 02). It's in `/opt/cni/bin/`, not a Pod |
+| `hubble-relay`, `hubble-ui` | Deployments | anywhere | **Pod IP** | Collect and show flows (Module 08) |
+
+```bash
+docker exec k8s-net-hero-worker ls -l /opt/cni/bin/cilium-cni /etc/cni/net.d/
+```
+
+> 🧠 Why the agent and Envoy are **hostNetwork** but Hubble isn't: the agent *builds* the Pod network (Module 02 Step 7), Envoy must intercept traffic on the node, Hubble is just an ordinary app that reads data from the agents.
+
+### Read the real configuration
+
+Every Helm value you set in Module 00 ends up in one ConfigMap that the agent reads at startup:
+
+```bash
+cilium config view | grep -E "^(routing-mode|tunnel-protocol|kube-proxy-replacement|enable-l2-announcements|bpf-lb-sock-hostns-only|ipam|enable-hubble|cluster-pool|enable-wireguard) "
+```
+
+```text
+bpf-lb-sock-hostns-only     true
+enable-hubble               true
+enable-l2-announcements     true
+ipam                        kubernetes
+kube-proxy-replacement      true
+routing-mode                tunnel
+tunnel-protocol             vxlan
+```
+
+And the agent's own, much richer, view of its state:
+
+```bash
+cw cilium-dbg status --verbose | sed -n '1,40p'
+```
+
+Find these lines and say out loud what each means: `KubeProxyReplacement`, `Routing: Network: Tunnel [vxlan]`, `Masquerading: BPF`, `Controller Status`, `Proxy Status`, `Cluster health: 3/3 reachable`.
+
+---
+
+## Part 2 — Endpoints: Cilium's name for "a Pod's cable"
+
+```bash
+cw cilium-dbg endpoint list
+```
+
+```text
+ENDPOINT   POLICY (ingress)   POLICY (egress)   IDENTITY   LABELS (source:key[=value])                IPv6   IPv4           STATUS
+           ENFORCEMENT        ENFORCEMENT
+171        Disabled           Disabled          1          reserved:host                                                     ready
+1022       Disabled           Disabled          4          reserved:health                                   10.244.2.31    ready
+1479       Disabled           Disabled          21135      k8s:app=pod-a                                     10.244.2.110   ready
+                                                           k8s:io.kubernetes.pod.namespace=default
+2210       Disabled           Disabled          47212      k8s:app=pod-b                                     10.244.2.58    ready
+                                                           k8s:io.kubernetes.pod.namespace=default
+```
+
+| Column | Meaning |
+|---|---|
+| `ENDPOINT` | A local ID for this cable on **this node** only |
+| `IDENTITY` | A **cluster-wide** number for "Pods with exactly these security labels" |
+| `POLICY ENFORCEMENT` | `Disabled` until some policy selects this Pod (default: allow all) |
+
+Note the **reserved identities**, built into every cluster:
+
+```bash
+cw cilium-dbg identity list | head -12
+```
+
+| ID | Name | Who |
+|---|---|---|
+| 1 | `reserved:host` | The node itself (and every `hostNetwork` Pod!) |
+| 2 | `reserved:world` | Anything outside the cluster |
+| 4 | `reserved:health` | Cilium's health-check endpoints |
+| 6 | `reserved:remote-node` | Other nodes in the cluster |
+| 7 | `reserved:kube-apiserver` | The API server |
+
+> 🧠 That's why a `hostNetwork` Pod can't be isolated by a normal policy: it doesn't have its own identity, it **is** identity `1`.
+
+---
+
+## Part 3 — Identities in action: from labels to a map entry
+
+Apply a policy that only lets `pod-a` reach `pod-b` on port 80 ([`manifests/allow-a-to-b.yaml`](./manifests/allow-a-to-b.yaml)):
+
+```bash
+kubectl apply -f 14-cilium-deep-dive/manifests/allow-a-to-b.yaml
+sleep 3
+cw cilium-dbg endpoint list | grep -E "ENDPOINT|pod-b"
+```
+
+`pod-b`'s ingress enforcement is now **`Enabled`**. Look at the actual eBPF **policy map** the datapath checks on every packet into `pod-b`:
+
+```bash
+EP_B=$(cw cilium-dbg endpoint list -o json | jq -r '.[] | select(.status.networking.addressing[0].ipv4=="'$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')'") | .id')
+ID_A=$(cw cilium-dbg endpoint list -o json | jq -r '.[] | select(.status.networking.addressing[0].ipv4=="'$(kubectl get pod pod-a -o jsonpath='{.status.podIP}')'") | .status.identity.id')
+echo "pod-b endpoint=$EP_B   pod-a identity=$ID_A"
+cw cilium-dbg bpf policy get $EP_B
+```
+
+```text
+POLICY   DIRECTION   LABELS (source:key[=value])   PORT/PROTO   PROXY PORT   AUTH TYPE   BYTES   PACKETS   PREFIX
+Allow    Ingress     reserved:host                 ANY          NONE         disabled    0       0         0
+Allow    Ingress     k8s:app=pod-a ...             80/TCP       NONE         disabled    0       0         16
+Allow    Egress      reserved:unknown              ANY          NONE         disabled    0       0         0
+```
+
+That middle row **is** your YAML, compiled: *"identity of `app=pod-a` → port 80/TCP → allow"*. Now make traffic and watch its counters move:
+
+```bash
+POD_B=$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')
+for i in 1 2 3; do kubectl exec pod-a -- curl -s -o /dev/null -w "%{http_code} " $POD_B; done; echo
+kubectl exec pod-c -- curl -s -m 2 -o /dev/null $POD_B ; echo "pod-c exit=$?"   # 28 = dropped
+cw cilium-dbg bpf policy get $EP_B | grep -E "POLICY|pod-a"
+```
+
+The `PACKETS` column for the `pod-a` row went up. `pod-c` has no row → dropped.
+
+### 💥 Change a label, change the identity
+
+```bash
+kubectl label pod pod-a team=red
+sleep 3
+cw cilium-dbg endpoint list | grep -A1 "app=pod-a"
+```
+
+`pod-a` got a **new identity number** (its label set changed). Did it lose access?
+
+```bash
+kubectl exec pod-a -- curl -s -o /dev/null -w "%{http_code}\n" $POD_B
+cw cilium-dbg bpf policy get $EP_B | grep pod-a
+```
+
+Still `200`. The policy says `app: pod-a`, the new identity still has that label, so the agent **automatically wrote the new identity into `pod-b`'s map**. Now remove the label the policy needs:
+
+```bash
+kubectl label pod pod-a app- && sleep 3
+kubectl exec pod-a -- curl -s -m 2 -o /dev/null $POD_B ; echo "exit=$?"     # 28: dropped
+kubectl label pod pod-a app=pod-a team-                                     # put it back
+```
+
+> 🍕 Labels are the uniform. Change the uniform, and the door's guest list updates **in under a second**, on every node, without touching a single IP address. That's identity-based security.
+
+> ⚠️ **Production gotcha:** labels that change often (like a `version` or a timestamp) create **identity churn**: every new label combination is a new identity, pushed to every node. Cilium lets you limit which labels count (`--labels` / identity-relevant labels).
+
+Clean up the policy:
+
+```bash
+kubectl delete -f 14-cilium-deep-dive/manifests/allow-a-to-b.yaml
+```
+
+---
+
+## Part 4 — Connection tracking and NAT: the kernel's memory
+
+Every connection Cilium sees gets an entry in its **conntrack** map (that's how a reply is allowed back without a rule for it):
+
+```bash
+kubectl exec pod-a -- curl -s -o /dev/null $POD_B
+cw cilium-dbg bpf ct list global | grep "$POD_B:80" | head -3
+```
+
+```text
+TCP OUT 10.244.2.110:48216 -> 10.244.2.58:80 expires=... RxPackets=6 RxBytes=... TxPackets=6 TxBytes=... Flags=0x0013 [ RxClosing TxClosing SeenNonSyn ] RevNAT=0 SourceSecurityID=21135 ...
+```
+
+`SourceSecurityID` = `pod-a`'s identity, stored with the connection.
+
+Traffic leaving the cluster is **masqueraded** (SNATed to the node IP) by eBPF, not iptables:
+
+```bash
+kubectl exec pod-a -- curl -s -o /dev/null -m 5 https://example.com
+cw cilium-dbg bpf nat list | grep ":443" | head -2
+```
+
+You'll see the Pod's `IP:port` mapped to the node's `172.18.0.x:port`. That's Module 03 Part 6, at the map level.
+
+> 🧪 **Map sizes matter:** `cw cilium-dbg map list | grep -E "ct|nat"` shows the maps and how full they are. A full conntrack map drops **new** connections. It's a real production incident (the fix: `bpf-ct-global-tcp-max`, or `bpf-map-dynamic-size-ratio`).
+
+---
+
+## Part 5 — 💥 Kill the agent while traffic flows
+
+Start a steady ping from `pod-a` to `pod-c` (cross-node, through VXLAN and eBPF):
+
+```bash
+POD_C=$(kubectl get pod pod-c -o jsonpath='{.status.podIP}')
+kubectl exec pod-a -- ping -i 0.2 -c 150 $POD_C | tail -3 &
+sleep 2
+kubectl -n kube-system delete pod $CILIUM_W        # the head chef walks out
+kubectl -n kube-system get pods -l k8s-app=cilium -o wide -w   # watch it come back; Ctrl-C when Running
+wait
+```
+
+```text
+--- 10.244.1.96 ping statistics ---
+150 packets transmitted, 150 received, 0% packet loss, time 29870ms
+```
+
+**Zero loss.** The eBPF programs and maps stay in the kernel when the agent process dies; they're pinned in `/sys/fs/bpf`. While the agent is down: existing traffic flows, but **new Pods can't get networking and policy changes wait**. When it starts again, it reads the maps back and carries on.
+
+> 🧠 That's a design principle worth remembering: **control plane down ≠ data plane down.** Same for kube-apiserver: if it dies, running Pods keep serving.
+
+Refresh the shortcut (the agent Pod has a new name):
+
+```bash
+CILIUM_W=$(kubectl -n kube-system get pod -l k8s-app=cilium --field-selector spec.nodeName=k8s-net-hero-worker -o jsonpath='{.items[0].metadata.name}')
+alias cw="kubectl -n kube-system exec $CILIUM_W -c cilium-agent --"
+```
+
+---
+
+## Part 6 — Tunnel → native routing, live
+
+Module 03 told you about native routing. Now you'll switch to it. In kind, all nodes sit on one Docker network, so each node can route Pod traffic to the others directly.
+
+**Before:** look at a node's routes and the wire:
+
+```bash
+docker exec k8s-net-hero-worker ip route | grep 10.244
+```
+
+```text
+10.244.0.0/24 via 10.244.2.181 dev cilium_host proto kernel src 10.244.2.181 mtu 1450
+10.244.1.0/24 via 10.244.2.181 dev cilium_host proto kernel src 10.244.2.181 mtu 1450
+10.244.2.0/24 via 10.244.2.181 dev cilium_host proto kernel src 10.244.2.181
+```
+
+Everything remote goes to `cilium_host` (then eBPF wraps it in VXLAN).
+
+**Switch:**
+
+```bash
+cilium upgrade --version 1.20.3 --reuse-values \
+  --set routingMode=native \
+  --set autoDirectNodeRoutes=true \
+  --set ipv4NativeRoutingCIDR=10.244.0.0/16
+kubectl -n kube-system rollout restart ds/cilium
+kubectl -n kube-system rollout status ds/cilium
+cilium config view | grep -E "^(routing-mode|auto-direct-node-routes) "
+```
+
+| Flag | Meaning |
+|---|---|
+| `routingMode=native` | No tunnel: send Pod packets as they are |
+| `autoDirectNodeRoutes=true` | Each agent writes "Pod range of node X → via node X's IP" routes (works when nodes share an L2 network, like kind) |
+| `ipv4NativeRoutingCIDR` | "Packets to this range are Pod traffic: **don't** masquerade them" |
+
+**After:**
+
+```bash
+docker exec k8s-net-hero-worker ip route | grep 10.244
+```
+
+```text
+10.244.0.0/24 via 172.18.0.3 dev eth0 proto kernel
+10.244.1.0/24 via 172.18.0.2 dev eth0 proto kernel
+10.244.2.0/24 via 10.244.2.181 dev cilium_host proto kernel src 10.244.2.181
+```
+
+Remote Pod ranges now point **straight at the other node's IP**. This is the same idea as Calico's BGP routes in Module 13, except here the agents learn the ranges from the Kubernetes API instead of BGP. Capture it:
+
+```bash
+docker exec k8s-net-hero-worker sh -c 'command -v tcpdump || (apt-get update -qq && apt-get install -y -qq tcpdump)' >/dev/null
+docker exec k8s-net-hero-worker timeout 5 tcpdump -ni eth0 -c 2 icmp &
+sleep 1; kubectl exec pod-a -- ping -c1 $POD_C; wait
+```
+
+```text
+IP 10.244.2.110 > 10.244.1.96: ICMP echo request ...
+IP 10.244.1.96 > 10.244.2.110: ICMP echo reply ...
+```
+
+No `UDP 8472`, no outer header. Pod IPs on the wire, 50 bytes saved per packet.
+
+**Switch back** (the rest of the course assumes VXLAN):
+
+```bash
+cilium upgrade --version 1.20.3 --reuse-values \
+  --set routingMode=tunnel --set tunnelProtocol=vxlan --set autoDirectNodeRoutes=false
+kubectl -n kube-system rollout restart ds/cilium && kubectl -n kube-system rollout status ds/cilium
+cilium config view | grep -E "^routing-mode "
+```
+
+> ⚠️ **Production gotcha:** native routing in a cloud VPC needs the cloud to know Pod ranges (route tables, or the cloud's own IPAM like AWS ENI mode). `autoDirectNodeRoutes` only works when nodes share one L2 segment.
+
+---
+
+## Part 7 — WireGuard: encrypt every Pod-to-Pod packet
+
+First, prove traffic is **readable** on the wire today. Serve a "secret" from `pod-c` and sniff the node's `eth0`:
+
+```bash
+kubectl exec pod-c -- sh -c 'echo "the secret sauce is pineapple" > /usr/share/nginx/html/secret.txt'
+docker exec k8s-net-hero-worker timeout 6 tcpdump -ni eth0 -A "udp port 8472" 2>/dev/null | grep -m1 pineapple &
+sleep 1; kubectl exec pod-a -- curl -s $POD_C/secret.txt; wait
+```
+
+```text
+the secret sauce is pineapple
+...the secret sauce is pineapple    ← tcpdump read it from inside the VXLAN packet
+```
+
+Turn on WireGuard:
+
+```bash
+cilium upgrade --version 1.20.3 --reuse-values \
+  --set encryption.enabled=true --set encryption.type=wireguard
+kubectl -n kube-system rollout restart ds/cilium && kubectl -n kube-system rollout status ds/cilium
+cw cilium-dbg encrypt status
+docker exec k8s-net-hero-worker ip -br link show cilium_wg0
+```
+
+```text
+Encryption: Wireguard
+Interface: cilium_wg0
+	Public key: Zm9v...=
+	Number of peers: 2
+cilium_wg0   UNKNOWN
+```
+
+Sniff again:
+
+```bash
+docker exec k8s-net-hero-worker timeout 6 tcpdump -ni eth0 -c 4 "udp port 51871" &
+sleep 1; kubectl exec pod-a -- curl -s $POD_C/secret.txt; wait
+docker exec k8s-net-hero-worker timeout 6 tcpdump -ni eth0 -A 2>/dev/null | grep -c pineapple &
+sleep 1; kubectl exec pod-a -- curl -s $POD_C/secret.txt; wait
+```
+
+Packets now travel on **UDP 51871** (Cilium's WireGuard port), and `grep` finds **0** pineapples. Your apps changed nothing.
+
+> 🧠 Each agent generates a key pair and publishes the public key on its `CiliumNode` object (`kubectl get ciliumnode -o yaml | grep -i wireguard`). Peers are configured from those. No certificates to manage.
+
+Turn it off again (it costs CPU on a laptop):
+
+```bash
+cilium upgrade --version 1.20.3 --reuse-values --set encryption.enabled=false
+kubectl -n kube-system rollout restart ds/cilium && kubectl -n kube-system rollout status ds/cilium
+```
+
+> 💡 If `cilium_wg0` never appears, your kernel lacks WireGuard (`docker exec k8s-net-hero-worker modprobe wireguard`). Most Linux kernels ≥ 5.6 and Docker Desktop have it.
+
+---
+
+## Part 8 — The socket load balancer: the Service IP that never leaves
+
+In Module 00 we set `socketLB.hostNamespaceOnly=true`. From the **node** (host namespace), Cilium rewrites a Service IP to a backend **inside `connect()`**, before a single packet exists.
+
+```bash
+kubectl expose pod pod-b --name pod-b-svc --port 80
+SVC=$(kubectl get svc pod-b-svc -o jsonpath='{.spec.clusterIP}')
+docker exec k8s-net-hero-worker timeout 6 tcpdump -ni any -c 4 "host $SVC or host $POD_B" &
+sleep 1; docker exec k8s-net-hero-worker curl -s -o /dev/null -w "%{http_code}\n" $SVC; wait
+```
+
+```text
+200
+IP 10.244.2.181.51220 > 10.244.2.58.80: Flags [S], ...
+IP 10.244.2.58.80 > 10.244.2.181.51220: Flags [S.], ...
+```
+
+You asked for `$SVC`, but **every packet** goes to `pod-b`'s real IP. The Service IP **never appears**, not even on the first SYN: the eBPF program on the `connect()` system call changed the address before TCP started.
+
+Now from **inside a Pod**:
+
+```bash
+kubectl exec pod-a -- sh -c "timeout 4 tcpdump -ni eth0 -c 2 tcp port 80 & sleep 1; curl -s -o /dev/null $SVC; wait"
+```
+
+Inside a Pod you **do** see `$SVC` (packets leave with the Service IP; eBPF on the `lxc` cable translates them). That's what `hostNamespaceOnly` means, and why Linkerd's proxy (Module 11) can still see which Service you called.
+
+> 🧪 Want to see the `connect()` rewrite happen? Module 15 Lab 1 traces every new connection from the kernel. Run it on the node and curl the Service from the node: the kernel reports the **Pod IP** as the destination.
+
+```bash
+kubectl delete svc pod-b-svc
+```
+
+---
+
+## Part 9 — The operator's toolbox
+
+| Question | Command |
+|---|---|
+| Is Cilium healthy everywhere? | `cilium status`, `cw cilium-dbg status --verbose` |
+| Can every node reach every node? | `cw cilium-health status` |
+| What's dropping, live, on this node? | `cw cilium-dbg monitor --type drop` |
+| Why was it dropped? (cluster-wide) | `hubble observe --verdict DROPPED` |
+| Which Pod/identity is this IP? | `cw cilium-dbg bpf ipcache get <ip>`, `cw cilium-dbg identity get <id>` |
+| What does the policy map say? | `cw cilium-dbg bpf policy get <endpoint>` |
+| Service → backends in eBPF | `cw cilium-dbg service list`, `cw cilium-dbg bpf lb list` |
+| Full end-to-end test | `cilium connectivity test` |
+| Collect everything for a bug report | `cilium sysdump` (a zip of logs, maps, configs, from every node) |
+
+Try `cilium-health`, you haven't seen it yet:
+
+```bash
+cw cilium-health status
+```
+
+```text
+Cluster health:   3/3 reachable
+  k8s-net-hero-worker (localhost):  Host connectivity: ICMP to stack: OK, HTTP to agent: OK  Endpoint connectivity: ...
+```
+
+Every agent constantly probes every other node **and** a health endpoint on it (identity `4`). When "some Pods can't reach some nodes", this table tells you which pairs are broken.
+
+---
+
+## ✅ Recap
+
+- The **agent** (hostNetwork DaemonSet) is the control plane on each node. The **datapath** is eBPF programs + maps in the kernel. Agent down ≠ traffic down.
+- An **identity** is a cluster-wide number for a set of security labels. Policies compile into per-endpoint **policy maps** keyed by identity + port. Change labels → new identity → maps update everywhere.
+- **Reserved identities**: `host` (1), `world` (2), `health` (4), `remote-node` (6), `kube-apiserver` (7). `hostNetwork` Pods are `host`.
+- **Conntrack** and **NAT** live in eBPF maps; full maps drop new connections.
+- **Tunnel** sends Pod routes to `cilium_host` + VXLAN; **native** routes Pod ranges straight to node IPs.
+- **WireGuard** encrypts node-to-node Pod traffic with zero app changes (UDP 51871).
+- The **socket LB** rewrites Service IPs inside `connect()` in the host namespace: the ClusterIP never hits the wire.
+
+<details>
+<summary><b>🧠 Quiz (click to see answers)</b></summary>
+
+1. **The Cilium agent on node-3 crashloops for 10 minutes. What still works, and what doesn't?**
+   Existing traffic and already-programmed policy keep working (eBPF stays in the kernel). New Pods on node-3 can't get networking, and policy/Service changes don't reach node-3 until the agent is back.
+2. **You add a `build-id` label with a new value on every deploy. Why might Cilium's operator complain about identities?**
+   Every new label combination creates a new identity, which must be allocated and pushed to every node: identity churn. Exclude such labels from identity.
+3. **A policy allows `app=frontend` to `api`. You relabel a frontend Pod to `app=frontend-v2`. What happens to its connections to `api`?**
+   It gets a new identity that no longer matches the policy, so new packets to `api` are dropped.
+4. **On a native-routing cluster, which route sends traffic to node B's Pods?**
+   `<node B's Pod CIDR> via <node B's IP> dev eth0`.
+5. **You tcpdump a node while running `curl <ClusterIP>` on the node itself, and never see the ClusterIP. Bug?**
+   No. The socket load balancer replaced it with a backend IP inside `connect()`.
+6. **Which UDP ports would you open between nodes for Cilium VXLAN and for Cilium WireGuard?**
+   8472 (VXLAN) and 51871 (WireGuard).
+
+</details>
+
+---
+
+**Next →** [Module 15: eBPF with Python — Build Your Own Network X-Ray](../15-ebpf-python/README.md)

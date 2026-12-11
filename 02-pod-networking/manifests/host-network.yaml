@@ -1,0 +1,36 @@
+# Two Pods that SKIP the Pod network: hostNetwork: true means
+# "don't give me my own network namespace, use the node's".
+#   host-web    -> gets the NODE's IP, nginx listens on the node's port 80
+#   host-web-2  -> same node, same port 80 -> can't be scheduled (port clash)
+# Used in Module 02, Step 7.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: host-web
+  labels:
+    app: host-web
+spec:
+  hostNetwork: true
+  nodeSelector:
+    kubernetes.io/hostname: k8s-net-hero-worker
+  containers:
+    - name: nginx
+      image: nginx:alpine
+      ports:
+        - containerPort: 80      # with hostNetwork this is ALSO a port on the node
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: host-web-2
+  labels:
+    app: host-web-2
+spec:
+  hostNetwork: true
+  nodeSelector:
+    kubernetes.io/hostname: k8s-net-hero-worker
+  containers:
+    - name: nginx
+      image: nginx:alpine
+      ports:
+        - containerPort: 80

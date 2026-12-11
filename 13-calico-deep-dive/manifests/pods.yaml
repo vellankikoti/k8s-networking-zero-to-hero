@@ -1,0 +1,48 @@
+# Same idea as Module 02's pods, on the Calico cluster:
+#   web-a (netshoot toolbox) -> worker
+#   web-b (nginx)            -> worker   (same node as web-a)
+#   web-c (nginx)            -> worker2  (other node)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: web-a
+  labels: {app: web-a}
+spec:
+  nodeSelector: {kubernetes.io/hostname: calico-lab-worker}
+  containers:
+    - name: netshoot
+      image: nicolaka/netshoot
+      command: ["sleep", "infinity"]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: web-b
+  labels: {app: web-b, role: web}
+spec:
+  nodeSelector: {kubernetes.io/hostname: calico-lab-worker}
+  containers:
+    - name: nginx
+      image: nginx:alpine
+      ports: [{containerPort: 80}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: web-c
+  labels: {app: web-c, role: web}
+spec:
+  nodeSelector: {kubernetes.io/hostname: calico-lab-worker2}
+  containers:
+    - name: nginx
+      image: nginx:alpine
+      ports: [{containerPort: 80}]
+---
+# A Service in front of web-b and web-c, to look at kube-proxy's iptables rules.
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  selector: {role: web}
+  ports: [{port: 80, targetPort: 80}]
