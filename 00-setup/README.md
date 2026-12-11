@@ -74,7 +74,7 @@ chmod +x scripts/*.sh
 ./scripts/install-prereqs.sh
 ```
 
-> On Linux, if Docker was just installed, run `newgrp docker` (or log out and in) so your shell can use Docker without `sudo`.
+> On Linux, if Docker was just installed, your current shell isn't in the `docker` group yet. `./scripts/setup-cluster.sh` handles this by re-launching itself. For your own shell, run `exec sudo -iu $USER` (then `cd` back to the repo), or `newgrp docker` if your system has it, or log out and back in. Test with `docker ps`.
 
 Check everything:
 

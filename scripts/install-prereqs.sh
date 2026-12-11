@@ -107,9 +107,12 @@ fi
 echo ""
 echo "🎉 All prerequisites are installed!"
 if [ "${ADDED_DOCKER_GROUP}" = true ]; then
-  echo "⚠️  You were just added to the 'docker' group. Run:"
-  echo "    newgrp docker"
-  echo "    ./scripts/setup-cluster.sh"
+  echo "⚠️  You were just added to the 'docker' group."
+  echo "    Your current shell doesn't know that yet. Any ONE of these fixes it:"
+  echo "      ./scripts/setup-cluster.sh   (it re-launches itself with the new group)"
+  echo "      exec sudo -iu \$USER         (new login shell, then cd back here)"
+  echo "      newgrp docker                (if your system has it)"
+  echo "      log out and log back in"
 else
   echo "👉 Next step: run ./scripts/setup-cluster.sh"
 fi
