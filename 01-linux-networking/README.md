@@ -4,6 +4,15 @@
 
 ![Namespaces, veth pairs and a bridge](../docs/images/netns-veth-bridge.svg)
 
+> 📥 **Landed here directly?** Get the course code first; every command below runs from the repository root:
+>
+> ```bash
+> git clone https://github.com/vellankikoti/k8s-networking-zero-to-hero.git
+> cd k8s-networking-zero-to-hero
+> ```
+>
+> This module needs **no cluster**: only Docker (you work inside a throwaway `netshoot` container).
+
 ---
 
 ## What you will learn

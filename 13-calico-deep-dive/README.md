@@ -8,6 +8,15 @@
 
 ![Calico: fake gateway, BGP routes, Felix](../docs/images/calico-bgp.svg)
 
+> 📥 **Landed here directly?** Get the course code first; every command below runs from the repository root:
+>
+> ```bash
+> git clone https://github.com/vellankikoti/k8s-networking-zero-to-hero.git
+> cd k8s-networking-zero-to-hero
+> ```
+>
+> This module builds its **own** Calico cluster in Part 0. You only need the tools: `./scripts/install-prereqs.sh`.
+
 ---
 
 ## What you will learn

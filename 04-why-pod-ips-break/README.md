@@ -4,6 +4,15 @@
 
 ![Why hard-coding a Pod IP is a trap](../docs/images/pod-ip-problem.svg)
 
+> 📥 **Landed here directly?** Get the course code first; every command below runs from the repository root:
+>
+> ```bash
+> git clone https://github.com/vellankikoti/k8s-networking-zero-to-hero.git
+> cd k8s-networking-zero-to-hero
+> ```
+>
+> No cluster yet? Run `./scripts/install-prereqs.sh` then `./scripts/setup-cluster.sh`, or build it by hand in [Module 00](../00-setup/README.md).
+
 ---
 
 ## What you will learn
