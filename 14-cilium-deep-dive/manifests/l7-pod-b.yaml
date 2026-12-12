@@ -1,0 +1,23 @@
+# Layer-7 rule for pod-b: pod-a may only send "GET /" (exactly the root path).
+# Any other path gets an HTTP 403 from Envoy; other Pods are dropped at L3/L4 by eBPF.
+# Used in Module 14 Part 1 ("Envoy: the L7 helper").
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: l7-pod-b
+spec:
+  endpointSelector:
+    matchLabels:
+      app: pod-b
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app: pod-a
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
+          rules:
+            http:
+              - method: GET
+                path: "/"

@@ -114,8 +114,8 @@ if [ "${ADDED_DOCKER_GROUP}" = true ]; then
   echo "ℹ️  You were added to the 'docker' group. Linux only applies new group"
   echo "   membership to NEW login sessions, so THIS terminal can't use docker yet."
   echo "   ./scripts/setup-cluster.sh handles that for you automatically."
-  echo "   If you want to type docker/kind commands by hand in this terminal, run"
-  echo "   ONE of: 'newgrp docker'  or  log out and back in."
+  echo "   To use docker/kind by hand, start a fresh login session first:"
+  echo "     exec sudo -iu \$USER     (then cd back to this folder)   or log out and back in."
 fi
 echo ""
 echo "👉 Next: you have two ways to build the cluster (same result, pick one):"

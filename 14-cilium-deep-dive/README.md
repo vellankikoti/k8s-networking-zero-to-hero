@@ -83,6 +83,64 @@ docker exec k8s-net-hero-worker ls -l /opt/cni/bin/cilium-cni /etc/cni/net.d/
 
 > 🧠 Why the agent and Envoy are **hostNetwork** but Hubble isn't: the agent *builds* the Pod network (Module 02 Step 7), Envoy must intercept traffic on the node, Hubble is just an ordinary app that reads data from the agents.
 
+### Envoy: the L7 helper, hands-on
+
+eBPF decides on IPs, ports and identities. It does **not** parse HTTP. When a policy has an `http:` rule, the agent tells eBPF: *"redirect connections to this port into the Envoy on this node"*. Envoy reads each request, applies the rule, and forwards or answers `403`. Connections without an L7 rule never go near Envoy.
+
+Before any L7 rule, Envoy has nothing to do:
+
+```bash
+cw cilium-dbg status --verbose | grep -A2 "Proxy Status"
+```
+
+```text
+Proxy Status:            OK, ip 10.244.2.181, 0 redirects active on ports 10000-20000, Envoy: external
+```
+
+`Envoy: external` = it runs in the separate `cilium-envoy` DaemonSet. `0 redirects` = no traffic is being sent to it. Now apply an L7 rule that lets `pod-a` send only `GET /` to `pod-b` ([`manifests/l7-pod-b.yaml`](./manifests/l7-pod-b.yaml)):
+
+```bash
+kubectl apply -f 14-cilium-deep-dive/manifests/l7-pod-b.yaml
+sleep 3
+POD_B=$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')
+kubectl exec pod-a -- curl -s -o /dev/null -w "GET /        -> %{http_code}\n" http://$POD_B/
+kubectl exec pod-a -- curl -s -o /dev/null -w "GET /secret  -> %{http_code}\n" http://$POD_B/secret
+kubectl exec pod-a -- curl -s -o /dev/null -w "POST /       -> %{http_code}\n" -X POST http://$POD_B/
+cw cilium-dbg status --verbose | grep -A2 "Proxy Status"
+```
+
+```text
+GET /        -> 200
+GET /secret  -> 403
+POST /       -> 403
+Proxy Status:            OK, ip 10.244.2.181, 1 redirects active on ports 10000-20000, Envoy: external
+```
+
+The `403` didn't come from nginx: **Envoy** answered it (`kubectl exec pod-a -- curl -s http://$POD_B/secret` prints Envoy's `Access denied`). Compare with an **L3/L4** denial (Part 3), where the packet is silently dropped by eBPF and `curl` times out. And `1 redirects active` is the eBPF → Envoy redirect for pod-b's port 80.
+
+Hubble shows what Envoy saw:
+
+```bash
+hubble observe --pod pod-b --protocol http --last 6
+```
+
+### 💥 Restart Envoy and watch which traffic cares
+
+```bash
+kubectl exec pod-a -- sh -c "for i in \$(seq 40); do curl -s -m 1 -o /dev/null -w '%{http_code} ' http://$POD_B/; sleep 0.25; done; echo" &
+kubectl -n kube-system rollout restart ds/cilium-envoy
+wait
+kubectl -n kube-system rollout status ds/cilium-envoy
+```
+
+Watch for a short run of failures (`000`) while the Envoy on `worker` restarts: **L7-redirected traffic depends on Envoy**. Now remove the L7 rule and repeat the experiment: no failures, because without an `http:` rule the traffic never touches Envoy.
+
+```bash
+kubectl delete -f 14-cilium-deep-dive/manifests/l7-pod-b.yaml
+```
+
+> 🧠 **Design lesson:** this is why Cilium moved Envoy out of the agent into its own DaemonSet. You can restart, upgrade and size the L7 proxy separately, and L3/L4 traffic (most of it) is never affected by Envoy at all. Compare with a sidecar service mesh (Module 11): one proxy **per Pod** instead of one **per node**.
+
 ### Read the real configuration
 
 Every Helm value you set in Module 00 ends up in one ConfigMap that the agent reads at startup:
