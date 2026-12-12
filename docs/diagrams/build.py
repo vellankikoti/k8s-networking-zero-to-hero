@@ -875,10 +875,47 @@ def ebpf_python():
     d.save()
 
 
+# =====================================================================
+# 00  IP address map: nodes, hostNetwork Pods, Pod IPs, Service IPs
+# =====================================================================
+def ip_address_map():
+    d = Diagram("ip-address-map", 1200, 740, "Who gets which IP: three address systems in one cluster")
+    lb = d.rect(20, 56, 1160, 60, "white")
+    d.text(600, 76, "Your laptop  ·  kubectl → https://127.0.0.1:41235 → Docker forwards → 172.18.0.4:6443",
+           size=14, weight=700, color="#1F2937", box=lb)
+    d.text(600, 98, "Normal Pods are reached only through doors: port-forward · NodePort/LoadBalancer · Ingress",
+           size=12, color="#475569", box=lb)
+    net = d.rect(20, 140, 1160, 450, "host", dashed=True)
+    d.text(600, 162, "Docker network \"kind\"  172.18.0.0/16  (Docker hands out the NODE IPs, gateway .1)",
+           size=15, weight=700, color="#334155", box=net)
+    nodes = [("control-plane", "172.18.0.4", "10.244.0.0/24",
+              ["kube-apiserver :6443", "etcd :2379", "cilium · envoy"], ["coredns 10.244.0.146", "coredns 10.244.0.106"]),
+             ("worker", "172.18.0.2", "10.244.1.0/24",
+              ["cilium :4240 :4244", "cilium-envoy"], ["hubble-relay 10.244.1.51", "hubble-ui 10.244.1.137"]),
+             ("worker2", "172.18.0.3", "10.244.2.0/24",
+              ["cilium · envoy", "cilium-operator"], ["(your apps later)"])]
+    for i, (name, ip, cidr, host_pods, pods) in enumerate(nodes):
+        x = 40 + i * 380
+        nb = d.rect(x, 184, 360, 390, "node")
+        d.text(x + 180, 206, f"{name}   {ip}", size=15, weight=700, color="#1F2937", box=nb)
+        d.node(x + 20, 226, 320, 150, "hostNetwork Pods: IP = " + ip, host_pods + ["no own network, no Pod IP"],
+               "ebpf", title_size=13, line_size=12)
+        d.node(x + 20, 394, 320, 160, "Pod slice " + cidr, pods + ["own network · IP picked by Cilium"],
+               "pod", title_size=14, line_size=12)
+    svc = d.rect(20, 610, 1160, 110, "svc")
+    d.text(600, 634, "Services  10.96.0.0/16  (handed out by the API server)", size=15, weight=700,
+           color="#14532D", box=svc)
+    d.text(600, 662, "kube-dns  10.96.0.10  →  the CoreDNS Pods  ·  a stable number that belongs to no Pod",
+           size=13, color="#334155", box=svc)
+    d.text(600, 690, "Rule of thumb: Pod IP = node IP → hostNetwork.  Otherwise it came from the CNI, out of its node's slice.",
+           size=13, italic=True, color="#14532D", box=svc)
+    d.save()
+
+
 if __name__ == "__main__":
     for fn in [big_picture, course_map, kind_cluster, netns_veth, pod_anatomy, pod_same_node,
                pod_cross_node, pod_ip_problem, service_clusterip, service_types,
                traffic_policy, dns_ndots, ebpf_lifecycle, ebpf_hooks, hubble_stack,
-               policy_grid, emissary, linkerd, troubleshooting, calico_bgp, ebpf_python]:
+               policy_grid, emissary, linkerd, troubleshooting, calico_bgp, ebpf_python, ip_address_map]:
         fn()
     print("diagrams written to", os.path.abspath(OUT))

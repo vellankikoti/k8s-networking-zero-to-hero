@@ -334,6 +334,15 @@ kubectl get pods -l KEY=VALUE -o wide                        # do labels match?
 kubectl describe pod POD | grep -A5 Readiness                # why not Ready?
 ```
 
+### "Which IP is this?" (30 seconds to classify any address)
+
+| The IP is… | It's a… | Then check |
+|---|---|---|
+| equal to a node's `INTERNAL-IP` (`kubectl get nodes -o wide`) | node, or a `hostNetwork` Pod on it | `kubectl get pods -A -o wide --field-selector spec.nodeName=<node>`, `ss -tlnp` on the node for the port |
+| inside a node's `podCIDR` (`kubectl get nodes -o custom-columns=N:.metadata.name,CIDR:.spec.podCIDR`) | normal Pod on that node | `kubectl get pods -A -o wide \| grep <ip>`, `cilium-dbg bpf ipcache get <ip>` |
+| inside the Service range (`10.96.0.0/16` here) | Service ClusterIP | `kubectl get svc -A \| grep <ip>`, then its EndpointSlices |
+| anything else | outside the cluster (`world`) | DNS, egress policy, NAT (Modules 03, 09) |
+
 ### Pod networking
 
 ```bash

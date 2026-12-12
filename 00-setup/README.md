@@ -12,6 +12,7 @@
 - [ ] What a **cluster**, a **node**, a **Pod** and a **CNI** are, in plain English
 - [ ] How **kind** fakes three "machines" using Docker containers
 - [ ] Why a brand-new cluster is **`NotReady`** until a CNI is installed
+- [ ] **Decode every IP** in the cluster: who assigns node IPs, Pod IPs and Service IPs, why some Pods share their node's IP, and how to reach each kind from outside
 - [ ] How to install **Cilium** and verify it is healthy
 - [ ] Why we run **without kube-proxy**
 
@@ -421,6 +422,47 @@ k8s-net-hero-worker          NotReady   <none>          v1.37.0   172.18.0.4
 k8s-net-hero-worker2         NotReady   <none>          v1.37.0   172.18.0.2
 ```
 
+### 🤔 Where did these node IPs come from?
+
+Kubernetes did **not** choose them. Your nodes are Docker containers, so **Docker** gave them addresses from its `kind` network, the same way your home Wi-Fi router gives your phone an IP:
+
+```bash
+docker network inspect kind -f '{{range .IPAM.Config}}{{.Subnet}}  gateway {{.Gateway}}{{"\n"}}{{end}}'
+for n in $(kind get nodes --name k8s-net-hero); do
+  echo "$n  $(docker inspect -f '{{.NetworkSettings.Networks.kind.IPAddress}}' $n)"
+done
+```
+
+```text
+172.18.0.0/16  gateway 172.18.0.1
+fc00:f853:ccd:e793::/64  gateway fc00:f853:ccd:e793::1
+k8s-net-hero-control-plane  172.18.0.3
+k8s-net-hero-worker  172.18.0.4
+k8s-net-hero-worker2  172.18.0.2
+```
+
+- `172.18.0.1` is the gateway (your laptop's side of the Docker network).
+- The nodes get the next free addresses, `.2`, `.3`, `.4`, in the order their containers happened to start. kind starts them at the same time, so **which node gets which number is random**. Yours may differ from the screenshots in this course; always check your own.
+
+> 🏢 **On real servers** this is your datacenter or cloud network (DHCP, an AWS VPC subnet…). Kubernetes never picks node IPs; it just reads them (`kubectl get nodes -o wide` → `INTERNAL-IP`).
+
+### 🤔 The Pod address book is already split, before any CNI
+
+Even though nothing can use them yet, Kubernetes already cut the Pod network (`podSubnet: 10.244.0.0/16` in `kind-config.yaml`) into **one `/24` slice per node**. The **kube-controller-manager** did it when each node joined:
+
+```bash
+kubectl get nodes -o custom-columns=NODE:.metadata.name,NODE_IP:.status.addresses[0].address,POD_SLICE:.spec.podCIDR
+```
+
+```text
+NODE                         NODE_IP      POD_SLICE
+k8s-net-hero-control-plane   172.18.0.3   10.244.0.0/24
+k8s-net-hero-worker          172.18.0.4   10.244.1.0/24
+k8s-net-hero-worker2         172.18.0.2   10.244.2.0/24
+```
+
+🍕 Every pizza shop now owns a block of 256 phone numbers, but no phone lines are installed yet. Installing the lines is the CNI's job (Step 4).
+
 ### 🤔 Why `NotReady`?
 
 Ask the node itself:
@@ -438,6 +480,8 @@ kubectl get pods -n kube-system -o wide
 ```
 
 `coredns-...` Pods are **`Pending`**: they cannot get an IP address yet. Also notice: there is **no `kube-proxy`** Pod at all. That's on purpose.
+
+But look again: `etcd`, `kube-apiserver`, `kube-scheduler` and `kube-controller-manager` are already **`Running`, with an IP**: the **node's** IP (`172.18.0.x`). How can they have an IP when there's no CNI? Hold that question; Step 4b answers it.
 
 Peek inside a node to prove the CNI folder is empty:
 
@@ -499,13 +543,26 @@ cilium status --wait
 kubectl get pods -n kube-system -o wide
 ```
 
-| Pod | Runs on | Job |
-|---|---|---|
-| `cilium-xxxxx` (DaemonSet) | **every** node | The agent: loads eBPF programs into the kernel, gives Pods IPs, enforces policy |
-| `cilium-envoy-xxxxx` (DaemonSet) | every node | An Envoy proxy used for Layer-7 (HTTP) policy and visibility |
-| `cilium-operator-...` | one node | Cluster-wide housekeeping (IP pools, garbage collection) |
-| `hubble-relay-...` | one node | Collects flows from all nodes for the `hubble` CLI |
-| `hubble-ui-...` | one node | The web UI with a live service map |
+| Pod | Kind | Runs on | IP it shows | Job |
+|---|---|---|---|---|
+| `cilium-xxxxx` | DaemonSet | **every** node | its **node's** IP | The agent: loads eBPF programs into the kernel, gives Pods IPs, enforces policy |
+| `cilium-envoy-xxxxx` | DaemonSet | every node | its **node's** IP | An Envoy proxy for Layer-7 (HTTP) policy and visibility (see below) |
+| `cilium-operator-...` | Deployment | one node | that **node's** IP | Cluster-wide housekeeping (IP pools, garbage collection) |
+| `hubble-relay-...` | Deployment | one node | a **Pod** IP (`10.244.x.x`) | Collects flows from all nodes for the `hubble` CLI |
+| `hubble-ui-...` | Deployment | one node | a **Pod** IP | The web UI with a live service map |
+| `coredns-...` | Deployment | was `Pending`, now `Running` | a **Pod** IP | The cluster's DNS server, finally able to get an IP |
+
+Two kinds of IP in one list. Step 4b explains exactly why.
+
+> **🧠 What is `cilium-envoy`?** Cilium's eBPF programs are great at Layers 3–4 (IPs, ports, allow/drop), but reading a whole HTTP request (method, path, headers) is a job for a full proxy. So Cilium runs **one [Envoy](https://www.envoyproxy.io/) proxy per node**. eBPF sends it **only** the connections that match an HTTP-level policy (Module 09) or that you asked to see at Layer 7 (Module 08); everything else never touches it.
+>
+> ```text
+> pod-a ──► eBPF on pod-a's cable
+>             ├─ no L7 rule ─────────────────────────────► pod-b      (most traffic)
+>             └─ L7 rule ──► cilium-envoy (same node) ──► pod-b      reads "GET /menu": allow / 403
+> ```
+>
+> It's a **separate DaemonSet** (since Cilium 1.16) so it can be restarted, upgraded and resource-limited without touching the agent. Compare: a service mesh like Linkerd (Module 11) puts a proxy **inside every Pod**; Cilium shares **one per node**.
 
 Now look at the nodes again:
 
@@ -531,6 +588,232 @@ docker exec k8s-net-hero-worker ls /etc/cni/net.d/
 ```
 
 That file tells the kubelet: *"when you create a Pod, call the `cilium-cni` binary to plug it into the network."* Module 02 shows exactly what that plug-in does.
+
+---
+
+## Step 4b — Decode every IP address in your cluster 🗺️
+
+Run this and really **look** at the IP column:
+
+```bash
+kubectl get pods -n kube-system -o wide
+```
+
+Here's a real run (yours will have different numbers, same pattern):
+
+```text
+NAME                                                 READY   STATUS    IP             NODE
+cilium-8svjj                                         1/1     Running   172.18.0.2     k8s-net-hero-worker
+cilium-cvjwq                                         1/1     Running   172.18.0.4     k8s-net-hero-control-plane
+cilium-df2ps                                         1/1     Running   172.18.0.3     k8s-net-hero-worker2
+cilium-envoy-8nq97                                   1/1     Running   172.18.0.3     k8s-net-hero-worker2
+cilium-envoy-9bnnm                                   1/1     Running   172.18.0.2     k8s-net-hero-worker
+cilium-envoy-ttzkt                                   1/1     Running   172.18.0.4     k8s-net-hero-control-plane
+cilium-operator-5567b69dbc-blbxd                     1/1     Running   172.18.0.3     k8s-net-hero-worker2
+coredns-559f6c778d-c26rh                             1/1     Running   10.244.0.146   k8s-net-hero-control-plane
+coredns-559f6c778d-wdfq4                             1/1     Running   10.244.0.106   k8s-net-hero-control-plane
+etcd-k8s-net-hero-control-plane                      1/1     Running   172.18.0.4     k8s-net-hero-control-plane
+hubble-relay-6cd684f4dc-hwqf2                        1/1     Running   10.244.1.51    k8s-net-hero-worker
+hubble-ui-7b5f75765b-zhk2z                           2/2     Running   10.244.1.137   k8s-net-hero-worker
+kube-apiserver-k8s-net-hero-control-plane            1/1     Running   172.18.0.4     k8s-net-hero-control-plane
+kube-controller-manager-k8s-net-hero-control-plane   1/1     Running   172.18.0.4     k8s-net-hero-control-plane
+kube-scheduler-k8s-net-hero-control-plane            1/1     Running   172.18.0.4     k8s-net-hero-control-plane
+```
+
+Three questions everyone asks, and almost nobody answers:
+
+1. Why do **CoreDNS and Hubble** have `10.244.x.x` IPs, but everything else has `172.18.0.x`?
+2. Why do **so many Pods have the same IP** as their node? Don't they clash?
+3. If they share one IP, **how does anyone reach them** from outside?
+
+By the end of this step you'll answer all three from evidence, not memory.
+
+![Three address systems in one cluster](../docs/images/ip-address-map.svg)
+
+### The big idea: three address systems, three different "owners"
+
+| Range | Handed out by | Given to | Pizza version 🍕 |
+|---|---|---|---|
+| `172.18.0.0/16` | **Docker** (Step 3) | the **nodes** | each shop's street address |
+| `10.244.0.0/16` | **Kubernetes** cuts one `/24` per node; **Cilium** picks each Pod's IP from its node's slice | **normal Pods** | a phone number for each cooking station |
+| `10.96.0.0/16` | the **API server** | **Services** (Module 05) | the chain's hotline number: it rings a station, but no station *is* it |
+
+Now let's prove each part.
+
+### 1. Normal Pods get an IP from their node's slice
+
+Put the slices from Step 3 next to the Pod IPs:
+
+```bash
+kubectl get nodes -o custom-columns=NODE:.metadata.name,POD_SLICE:.spec.podCIDR
+kubectl get pods -n kube-system -o wide | grep -E "coredns|hubble"
+```
+
+| Pod | IP | Node | That node's slice | Match? |
+|---|---|---|---|---|
+| coredns-…c26rh | 10.244.**0**.146 | control-plane | 10.244.**0**.0/24 | ✅ |
+| coredns-…wdfq4 | 10.244.**0**.106 | control-plane | 10.244.**0**.0/24 | ✅ |
+| hubble-relay | 10.244.**1**.51 | worker | 10.244.**1**.0/24 | ✅ |
+| hubble-ui | 10.244.**1**.137 | worker | 10.244.**1**.0/24 | ✅ |
+
+The **third number tells you the node**; the last number is just a free address Cilium picked. Cilium keeps a record of every Pod IP it handed out:
+
+```bash
+kubectl get ciliumendpoints -n kube-system
+```
+
+So **CoreDNS isn't in "a different network"**: it's a completely ordinary Pod, exactly like Hubble and every app you'll deploy. It was `Pending` in Step 3 because it needed this Pod IP, and only a CNI can provide one. It's the *other* Pods that are special.
+
+### 2. The special ones use the node's own network (`hostNetwork: true`)
+
+Ask Kubernetes which Pods have the flag:
+
+```bash
+kubectl get pods -n kube-system -o custom-columns=POD:.metadata.name,IP:.status.podIP,HOST_NETWORK:.spec.hostNetwork
+```
+
+```text
+POD                                                  IP             HOST_NETWORK
+cilium-8svjj                                         172.18.0.2     true
+cilium-envoy-9bnnm                                   172.18.0.2     true
+cilium-operator-5567b69dbc-blbxd                     172.18.0.3     true
+coredns-559f6c778d-c26rh                             10.244.0.146   <none>
+etcd-k8s-net-hero-control-plane                      172.18.0.4     true
+hubble-relay-6cd684f4dc-hwqf2                        10.244.1.51    <none>
+kube-apiserver-k8s-net-hero-control-plane            172.18.0.4     true
+...
+```
+
+`hostNetwork: true` means: **"don't build me a private network. Run me directly in the node's."** Such a Pod gets no cable and no Pod IP. It *is* just a process on the node, so Kubernetes shows the node's address.
+
+Why each of them needs it:
+
+| Pods | Why they can't use a normal Pod IP |
+|---|---|
+| `etcd`, `kube-apiserver`, `kube-scheduler`, `kube-controller-manager` | The cluster's brain. They run **before any CNI exists** (they were `Running` in Step 3!). Cilium needs the API server to start, so the API server can't wait for Cilium. kubeadm starts them as **static Pods** from files on the control-plane node: `docker exec k8s-net-hero-control-plane ls /etc/kubernetes/manifests/` |
+| `cilium` (one per node) | It **builds** the Pod network: cables, routes, eBPF. You can't stand on a road while you're still paving it. |
+| `cilium-envoy` (one per node) | It has to catch traffic on the node itself. |
+| `cilium-operator` | Hands out IP ranges and cleans up. It must work even when Pod networking is broken. |
+
+> 🍕 The shop's own staff (manager, phone engineer) live **inside the shop building** and use the shop's street address. Customers (normal Pods) each get their own phone number.
+
+Prove it with network namespaces. Every network namespace has an ID number; same number = same network:
+
+```bash
+CP=k8s-net-hero-control-plane
+# crictl talks to the node's container runtime: find a container's process ID (PID)
+pid_of() { docker exec $CP sh -c "crictl inspect -o go-template --template '{{.info.pid}}' \$(crictl ps -q --name $1 | head -1)"; }
+
+docker exec $CP readlink /proc/1/ns/net                              # the node itself
+docker exec $CP readlink /proc/$(pid_of kube-apiserver)/ns/net        # the API server
+docker exec $CP readlink /proc/$(pid_of coredns)/ns/net               # CoreDNS
+```
+
+```text
+net:[4026532298]      ← node
+net:[4026532298]      ← kube-apiserver: SAME → it lives in the node's network
+net:[4026532511]      ← coredns: DIFFERENT → its own private network with its own IP
+```
+
+> 💡 **Rule of thumb for any cluster:** a Pod whose IP equals its node's IP is `hostNetwork: true`. Every other Pod IP came from the CNI, out of that node's slice. [Module 02, Step 7](../02-pod-networking/README.md) has you create your own hostNetwork Pod and break it.
+
+### 3. Many Pods, one IP: why don't they clash?
+
+On the control-plane node, `etcd`, `kube-apiserver`, `kube-scheduler`, `kube-controller-manager`, `cilium` and `cilium-envoy` **all** show `172.18.0.4`. They don't clash because **each one listens on its own port**. One IP is a building's street address; ports are the apartment numbers.
+
+See who lives in which apartment:
+
+```bash
+docker exec k8s-net-hero-control-plane ss -tlnp | awk '{print $4, $6}' | sort -u | grep -v "^Local"
+```
+
+You'll see lines like these (process names in `users:((...))`):
+
+| Port | Who | What it's for |
+|---|---|---|
+| `6443` | kube-apiserver | the Kubernetes API (everything `kubectl` does) |
+| `2379`, `2380` | etcd | the cluster database (clients, and other etcd members) |
+| `10250` | kubelet | the node agent's API (`kubectl logs`/`exec` go through it) |
+| `10257` | kube-controller-manager | its health/metrics endpoint |
+| `10259` | kube-scheduler | its health/metrics endpoint |
+| `4240` | cilium-agent | node-to-node health checks |
+| `4244` | cilium-agent | Hubble server (Hubble Relay collects flows from here) |
+| `9962`, `9963`, `9964` | cilium-agent, cilium-operator, cilium-envoy | Prometheus metrics (Module 08) |
+
+> ⚠️ Two hostNetwork Pods **can never use the same port on the same node**. That's why there is exactly one `cilium` Pod per node, and why you should use `hostNetwork` only for infrastructure.
+
+### 4. How do you reach these Pods from outside?
+
+It depends on which kind of IP the Pod has.
+
+**A) The API server (`172.18.0.4:6443`, hostNetwork).** You already do this every time you run `kubectl`. kind published that port on your laptop:
+
+```bash
+kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}'; echo
+docker port k8s-net-hero-control-plane
+```
+
+```text
+https://127.0.0.1:41235
+6443/tcp -> 127.0.0.1:41235
+```
+
+`kubectl` → `127.0.0.1:41235` on your laptop → Docker forwards it → `172.18.0.4:6443` → the API server. (On real clusters there's usually a load balancer in front of the control-plane nodes instead.) Try it without kubectl:
+
+```bash
+curl -sk https://127.0.0.1:$(docker port k8s-net-hero-control-plane 6443/tcp | cut -d: -f2)/version
+```
+
+**B) Other hostNetwork Pods (`172.18.0.x:<port>`).** Anything that can reach the **node's IP** can reach them. On **Linux**, your laptop sits on the `kind` Docker network, so it works directly:
+
+```bash
+curl -sk https://172.18.0.4:6443/version      # use YOUR control-plane IP
+```
+
+On **macOS/Windows** the `172.18.x` network lives inside Docker's VM; go through a container on that network instead:
+
+```bash
+docker run --rm --network kind nicolaka/netshoot curl -sk https://172.18.0.4:6443/version
+```
+
+> ⚠️ This is why, in production, node firewalls/security groups matter so much: hostNetwork Pods are reachable on the node's real IP.
+
+**C) Normal Pods (`10.244.x.x`, like CoreDNS and Hubble UI).** You **don't** reach them directly from outside. Pod IPs exist only inside the cluster, and they **change** every time a Pod is recreated (Module 04 makes you suffer this on purpose). There are three proper doors:
+
+| Door | Example | Used for | Module |
+|---|---|---|---|
+| `kubectl port-forward` | `kubectl -n kube-system port-forward svc/hubble-ui 12000:80` → <http://localhost:12000> | debugging, admin UIs | 08 |
+| A **Service** (NodePort / LoadBalancer) | port `31100` on your laptop (mapped in `kind-config.yaml`) | real traffic | 05 |
+| **Ingress / API gateway** | Emissary on port `31211` | HTTP routing by host/path | 10 |
+
+Even inside the cluster, nobody uses CoreDNS's Pod IP. Pods use its **Service** IP, from the third address system:
+
+```bash
+kubectl -n kube-system get svc kube-dns
+kubectl run dnscheck --rm -it --restart=Never --image=busybox:1.36 -- cat /etc/resolv.conf
+```
+
+```text
+NAME       TYPE        CLUSTER-IP   EXTERNAL-IP   PORT(S)
+kube-dns   ClusterIP   10.96.0.10   <none>        53/UDP,53/TCP,9153/TCP
+
+search default.svc.cluster.local svc.cluster.local cluster.local
+nameserver 10.96.0.10
+options ndots:5
+```
+
+Every Pod is told *"your DNS server is `10.96.0.10`"*: a stable Service IP that stays the same no matter how often the CoreDNS Pods (and their `10.244` IPs) are replaced. Modules 05 and 06 take this apart.
+
+### ✅ The whole picture
+
+| What | Example | Range | Assigned by | Reachable from |
+|---|---|---|---|---|
+| Node | `172.18.0.2`, `.3`, `.4` | `172.18.0.0/16` | Docker (real clusters: your network/cloud) | the node network |
+| hostNetwork Pod | `kube-apiserver`, `etcd`, `cilium` | = its node's IP | nobody: it *uses* the node's | the node network, on its own port |
+| Normal Pod | `coredns` `10.244.0.146` | `10.244.0.0/16`, a `/24` per node | Kubernetes slices it, **Cilium** picks the IP | inside the cluster only |
+| Service | `kube-dns` `10.96.0.10` | `10.96.0.0/16` | the API server | inside the cluster (NodePort/LB/Ingress to go outside) |
+
+> 🧪 **Test yourself:** look at your own `kubectl get pods -A -o wide`. For every Pod, say out loud which of the four rows it belongs to and why. If you can do that for any cluster you ever log in to, you understand more about Kubernetes addressing than most people running it in production.
 
 ---
 
@@ -638,7 +921,10 @@ On macOS and Windows, Docker runs inside a small VM, so the `172.18.x.x` address
 - A new cluster is **`NotReady`** until a **CNI** installs its config into `/etc/cni/net.d/`.
 - **Cilium** runs an agent on every node that programs **eBPF** into the kernel.
 - We run **without kube-proxy**: Cilium handles Services.
-- Pod IPs: `10.244.0.0/16`. Service IPs: `10.96.0.0/16`. Node IPs: `172.18.0.0/16`.
+- **Three address systems:** node IPs (`172.18.0.0/16`) come from **Docker**; Pod IPs (`10.244.0.0/16`, one `/24` slice per node) are sliced by **Kubernetes** and picked by **Cilium**; Service IPs (`10.96.0.0/16`) come from the **API server**.
+- **`hostNetwork: true`** Pods (control plane, `cilium`, `cilium-envoy`, `cilium-operator`) use their node's IP and share it by using **different ports**. Normal Pods (CoreDNS, Hubble, your apps) get their own Pod IP.
+- From outside you reach hostNetwork Pods on **node IP + port** (the API server via kind's port mapping), and normal Pods only through **port-forward, Services or Ingress**.
+- **`cilium-envoy`** is one L7 proxy per node; eBPF sends it only traffic that needs HTTP-level rules or visibility.
 
 <details>
 <summary><b>🧠 Quiz (click to see answers)</b></summary>
@@ -650,6 +936,16 @@ On macOS and Windows, Docker runs inside a small VM, so the `172.18.x.x` address
 3. **Is `10.244.1.77` a Pod IP, a Service IP, or a node IP?**
    A Pod IP (it's inside `10.244.0.0/16`).
 4. **How many addresses does a `/24` contain?** 256.
+5. **Who chose the node IP `172.18.0.4`: Kubernetes, Cilium or Docker?**
+   Docker, from its `kind` network. Kubernetes only reads node IPs.
+6. **`kube-apiserver` and `etcd` both show `172.18.0.4`. Why don't they clash?**
+   They're `hostNetwork` Pods sharing the node's IP, but they listen on different ports (`6443` and `2379/2380`).
+7. **Why was CoreDNS `Pending` before Cilium, while `kube-apiserver` was already `Running`?**
+   CoreDNS is a normal Pod and needs a Pod IP from the CNI. `kube-apiserver` is a hostNetwork static Pod: it uses the node's network and needs no CNI.
+8. **A teammate wants to open Hubble UI (`10.244.1.137`) from their browser. What do you tell them?**
+   Pod IPs aren't reachable from outside and change on restart: use `kubectl -n kube-system port-forward svc/hubble-ui 12000:80` (or expose it with a Service/Ingress).
+9. **Pods resolve DNS through `10.96.0.10`. Which Pod has that IP?**
+   None. It's the `kube-dns` **Service** IP; it forwards to the CoreDNS Pods, whatever their Pod IPs are today.
 
 </details>
 

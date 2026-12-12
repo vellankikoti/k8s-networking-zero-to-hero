@@ -368,6 +368,8 @@ The visitor is `10.244.2.110` = **`pod-a`'s real IP**, even though it came from 
 
 ## Step 7 — The `kube-system` mystery: why do some Pods have the NODE's IP? 🕵️
 
+> You saw the full address map in [Module 00, Step 4b](../00-setup/README.md#step-4b--decode-every-ip-address-in-your-cluster-%EF%B8%8F) (nodes from Docker, Pod slices per node, Service IPs, ports, and how to reach each kind from outside). Here you **build your own** hostNetwork Pod and prove, and break, what that flag does.
+
 Run this and look closely at the **IP** column next to the **NODE** column:
 
 ```bash
