@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kubernetes networking, animated</title>
+<meta name="claude:search" content="An interactive, step-by-step animator that shows packets moving through a Kubernetes cluster: Pod IP assignment, Pod-to-Pod on one node and across nodes with VXLAN, Services, DNS, NetworkPolicy drops, NodePort, hostNetwork Pods, Envoy L7 rules, kubectl port-forward and Calico BGP. Each step shows the packet headers changing, a plain-English explanation and a command to prove it in your own lab. Similar to a packet-walk visualizer or protocol explorer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0e141b);--ink:light-dark(#0f172a,#e6edf3);--soft:light-dark(#475569,#9fb0c3);
+--stage:light-dark(#eef2f7,#141c25);--line:light-dark(#cbd5e1,#2b3746);--card:light-dark(#ffffff,#18222d);
+--accent:#2563eb;--hot:light-dark(#fde68a,#7a5b00);--ok:#16a34a;--bad:#dc2626;
+--pod-f:light-dark(#eaf2ff,#14284a);--pod-s:#3b82f6;--pod-t:light-dark(#1e3a8a,#bfd6ff);
+--node-f:light-dark(#f8fafc,#111a23);--node-s:light-dark(#94a3b8,#3d4b5c);--node-t:light-dark(#1f2937,#d6dee8);
+--host-f:light-dark(#ffffff,#1a2430);--host-s:light-dark(#94a3b8,#52647a);--host-t:light-dark(#334155,#cdd6e0);
+--svc-f:light-dark(#e8f8ee,#0f2d1b);--svc-s:#16a34a;--svc-t:light-dark(#14532d,#b5ecc8);
+--ebpf-f:light-dark(#fff5e6,#33230b);--ebpf-s:#f59e0b;--ebpf-t:light-dark(#7c2d12,#fcd9a8);
+--kernel-f:light-dark(#fff9f2,#2a1d10);--kernel-s:#fdba74;--kernel-t:light-dark(#7c2d12,#f6caa0);
+--mesh-f:light-dark(#f4ebff,#2a1745);--mesh-s:#9333ea;--mesh-t:light-dark(#4c1d95,#e0c8ff);
+--ingress-f:light-dark(#e6f8fa,#0c2a30);--ingress-s:#0891b2;--ingress-t:light-dark(#164e63,#aee6f2);
+--danger-f:light-dark(#fdecec,#3a1414);--danger-s:#dc2626;--danger-t:light-dark(#7f1d1d,#ffc2c2);
+--muted-f:light-dark(#f8fafc,#151d26);--muted-s:light-dark(#cbd5e1,#3a4757);--muted-t:light-dark(#64748b,#93a3b5);
+--out-f:light-dark(#e2e8f0,#1f2a36);--out-s:light-dark(#64748b,#4f6074);--out-t:light-dark(#1f2937,#d6dee8);
+--l2:#64748b;--l3:#2563eb;--l4:#16a34a;--l7:#9333ea;--outer:#ea580c;--info:light-dark(#475569,#8aa0b8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.wrap{max-width:1320px;margin:0 auto}
+header{background:var(--accent);color:#fff;padding-block:22px 0}
+h1{font:700 clamp(30px,4.2vw,46px)/1.05 "Inter Tight",Inter,sans-serif;margin:0 0 8px}
+header p{margin:0 0 16px;max-width:68ch;color:#dbe6ff}
+header a{color:#fff}
+nav{display:flex;gap:6px;overflow-x:auto;padding-bottom:0;scrollbar-width:thin}
+nav button{flex:none;font:600 14px Inter,sans-serif;border:0;border-radius:10px 10px 0 0;padding:11px 14px;min-height:44px;cursor:pointer;background:rgba(255,255,255,.14);color:#fff}
+nav button[aria-current=true]{background:var(--stage);color:var(--ink)}
+nav button:focus-visible,.ctl button:focus-visible,.ctl select:focus-visible,.dots button:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
+main{background:var(--stage);padding-block:20px 36px}
+.grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr);gap:20px;align-items:start}
+@media(max-width:980px){.grid{grid-template-columns:minmax(0,1fr)}}
+h2{font:700 clamp(22px,2.6vw,30px)/1.15 "Inter Tight",Inter,sans-serif;margin:0 0 4px}
+.intro{margin:0 0 12px;color:var(--soft);max-width:75ch}
+.stagebox{background:var(--card);border-radius:14px;padding:10px;border:1px solid var(--line)}
+.scroll{overflow-x:auto}
+svg#st{display:block;width:100%;min-width:640px;height:auto}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.ctl button,.ctl select{font:600 15px Inter,sans-serif;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 16px;cursor:pointer}
+.ctl button.main{background:var(--accent);border-color:var(--accent);color:#fff;min-width:96px}
+.ctl button:disabled{opacity:.45;cursor:default}
+.ctl label{font-size:14px;color:var(--soft);display:flex;gap:6px;align-items:center}
+.dots{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.dots button{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--soft);font:600 13px Inter,sans-serif;cursor:pointer;padding:0}
+.dots button[aria-current=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+aside{display:grid;gap:14px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.stepno{font-size:14px;color:var(--soft);margin:0}
+.panel h3{font:700 21px/1.2 "Inter Tight",Inter,sans-serif;margin:2px 0 8px}
+.panel p{margin:0}
+code,pre{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.88em}
+code{background:light-dark(#eef2f7,#223040);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.ph{font:600 15px Inter,sans-serif;margin:0 0 10px;display:flex;justify-content:space-between;gap:8px}
+.ph span{color:var(--soft);font-weight:400;font-size:13px}
+.layer{border-left:5px solid var(--c);background:light-dark(#f8fafc,#121b25);border-radius:6px;padding:6px 10px;margin-bottom:6px}
+.layer b{font-size:13px;color:var(--c)}
+.layer.new{animation:pop .5s ease}
+.kv{margin:3px 0 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:1px 12px;font:13.5px/1.5 "JetBrains Mono",monospace}
+.kv dt{color:var(--soft)}.kv dd{margin:0;overflow-wrap:anywhere;border-radius:4px;padding:0 3px}
+.kv dd.chg{background:var(--hot);animation:pop .5s ease}
+@keyframes pop{from{transform:scale(.97);opacity:.4}to{transform:none;opacity:1}}
+.empty{color:var(--soft);font-size:14px;margin:0}
+pre{background:#0f172a;color:#e2e8f0;padding:12px;border-radius:8px;margin:8px 0 0;white-space:pre-wrap;word-break:break-word}
+.try{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.try button{font:600 14px Inter,sans-serif;min-height:36px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 12px;cursor:pointer}
+.mod a{color:var(--accent);font-weight:600}
+.note{font-size:13px;color:var(--soft);margin-top:10px}
+/* stage */
+.bx rect{stroke-width:1.6}
+.bx text{font-family:Inter,sans-serif}
+.bx .lb{font-weight:600;font-size:17px}.bx .sb{font-size:14px;opacity:.85}
+.bx.ctn rect{stroke-dasharray:6 4}
+.bx.hl rect{stroke-width:3.5;filter:drop-shadow(0 0 6px var(--glow))}
+.wire{stroke:var(--line);stroke-width:2}.wire.dash{stroke-dasharray:5 5}
+.trail{fill:none;stroke:var(--accent);stroke-width:3;stroke-dasharray:2 7;stroke-linecap:round;opacity:.8}
+#pk rect{stroke:#fff;stroke-width:2}
+#pk text{font:600 12px Inter,sans-serif;fill:#fff}
+#pk.drop rect{fill:var(--bad)!important}
+#pk.ok rect{fill:var(--ok)!important}
+.ring{fill:none;stroke-width:3}
+@media(prefers-reduced-motion:reduce){.layer.new,.kv dd.chg{animation:none}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1>Kubernetes networking, animated</h1>
+<p>Pick a journey, then press <b>Play</b> or step through it. Watch the packet move and its headers change, read what happened, and run the command on the right to see the same thing in your own cluster. Part of <a href="https://github.com/vellankikoti/k8s-networking-zero-to-hero">k8s-networking-zero-to-hero</a>.</p>
+<nav id="nav" aria-label="Journeys"></nav>
+</div></header>
+<main class="band"><div class="wrap grid">
+<section>
+<h2 id="title">Loading…</h2>
+<p class="intro" id="intro"></p>
+<div class="stagebox"><div class="scroll"><svg id="st" viewBox="0 0 1000 630" role="img" aria-labelledby="title"></svg></div></div>
+<div class="ctl">
+<button id="prev" aria-label="Previous step">Back</button>
+<button id="play" class="main">Play</button>
+<button id="next" aria-label="Next step">Next</button>
+<label for="speed">Speed <select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
+<div class="dots" id="dots" aria-label="Steps"></div>
+</div>
+<p class="note">Example addresses from the course cluster (Module 00); yours will differ. Keys: ← → step, space plays.</p>
+</section>
+<aside>
+<div class="panel" aria-live="polite"><p class="stepno" id="stepno"></p><h3 id="stitle"></h3><p id="sdesc"></p></div>
+<div class="panel"><p class="ph">What the packet carries <span>highlighted = just changed</span></p><div id="hdr"></div></div>
+<div class="panel" id="trybox"><div class="try"><b>Prove it in your lab</b><button id="copy">Copy</button></div><pre id="cmd"></pre></div>
+<div class="panel mod">Go deeper: <a id="mod" href="#"></a></div>
+</aside>
+</div></main>
+<script src="scenes.js"></script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const svg = $("st");
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const LC = { l2: "var(--l2)", l3: "var(--l3)", l4: "var(--l4)", l7: "var(--l7)", outer: "var(--outer)", info: "var(--info)" };
+let sc = null, si = 0, idx = 0, playing = false, timer = 0, anim = 0, pos = null, geo = {};
+
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const anchor = (a) => {
+  const [id, side = "c"] = a.split("."); const g = geo[id];
+  if (!g) return { x: 500, y: 300 };
+  const [x, y, w, h] = g;
+  return side === "t" ? { x: x + w / 2, y } : side === "b" ? { x: x + w / 2, y: y + h } : side === "l" ? { x, y: y + h / 2 } : side === "r" ? { x: x + w, y: y + h / 2 } : { x: x + w / 2, y: y + h / 2 };
+};
+
+function buildNav() {
+  $("nav").innerHTML = SCENES.map((s, i) => `<button data-i="${i}">${s.title}</button>`).join("");
+  $("nav").onclick = (e) => { const b = e.target.closest("button"); if (b) location.hash = SCENES[+b.dataset.i].id; };
+}
+
+function drawScene() {
+  svg.textContent = ""; geo = {};
+  sc.boxes.forEach((b) => (geo[b[0]] = b.slice(1, 5)));
+  // containers first, then wires, then the small boxes on top
+  const isBig = (b) => b[4] > 200 || b[3] > 900;
+  const cl = el("g", {}, svg), wl = el("g", {}, svg), bl = el("g", {}, svg);
+  sc.wires.forEach(([a, b, d]) => { const p = anchor(a), q = anchor(b); el("line", { x1: p.x, y1: p.y, x2: q.x, y2: q.y, class: "wire" + (d ? " dash" : "") }, wl); });
+  const order = sc.boxes.slice().sort((a, b) => (b[3] * b[4]) - (a[3] * a[4]));
+  order.forEach(([id, x, y, w, h, k, lb, sb]) => {
+    const big = isBig([id, x, y, w, h]);
+    const g = el("g", { class: "bx" + (big ? " ctn" : ""), id: "b-" + id, style: `--glow:var(--${k}-s)` }, big ? cl : bl);
+    el("rect", { x, y, width: w, height: h, rx: big ? 16 : 10, fill: `var(--${k}-f)`, stroke: `var(--${k}-s)` }, g);
+    const t1 = el("text", { class: "lb", fill: `var(--${k}-t)`, x: big ? x + 16 : x + w / 2, y: big ? y + 26 : sb ? y + h / 2 - 3 : y + h / 2 + 6, "text-anchor": big ? "start" : "middle" }, g);
+    t1.textContent = lb;
+    if (sb) { const t2 = el("text", { class: "sb", fill: `var(--${k}-t)`, x: big ? x + 16 : x + w / 2, y: big ? y + 46 : y + h / 2 + 15, "text-anchor": big ? "start" : "middle" }, g); t2.textContent = sb; }
+  });
+  el("path", { id: "trail", class: "trail", d: "" }, svg);
+  const pk = el("g", { id: "pk", style: "display:none" }, svg);
+  el("rect", { x: -38, y: -14, width: 76, height: 28, rx: 8 }, pk);
+  el("text", { x: 0, y: 4.5, "text-anchor": "middle" }, pk);
+  el("circle", { id: "ring", class: "ring", r: 0, cx: 0, cy: 0 }, svg);
+}
+
+function pktLabel(st) {
+  const L = st.pkt || [];
+  const h = L.find((l) => l.n === "HTTP"); if (h) return h.f[0][1].replace("HTTP/1.1 ", "").slice(0, 11);
+  if (st.tok === "token") return L[0] ? L[0].n.split(/[ :]/)[0].slice(0, 10) : "";
+  const t = L.find((l) => l.n === "TCP"); if (t) return t.f[2][1].replace(", ", "+");
+  if (L.some((l) => l.n === "UDP")) return L.some((l) => /DNS/.test(l.n)) ? "DNS" : "UDP";
+  return "packet";
+}
+
+function place(p) {
+  pos = p; const pk = $("pk"); pk.setAttribute("transform", `translate(${p.x},${p.y})`);
+}
+
+function move(points, done) {
+  cancelAnimationFrame(anim);
+  if (points.length < 2 || reduce) { place(points[points.length - 1]); done(); return; }
+  const seg = []; let tot = 0;
+  for (let i = 1; i < points.length; i++) { const d = Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y); seg.push(d); tot += d; }
+  const speed = +$("speed").value; const ms = Math.min(4200, Math.max(700, tot * 2.4)) / speed;
+  const t0 = performance.now();
+  const tick = (now) => {
+    let f = Math.min(1, (now - t0) / ms); f = f < .5 ? 2 * f * f : 1 - ((-2 * f + 2) ** 2) / 2;
+    let d = f * tot, i = 0; while (i < seg.length - 1 && d > seg[i]) { d -= seg[i]; i++; }
+    const a = points[i], b = points[i + 1], r = seg[i] ? d / seg[i] : 1;
+    place({ x: a.x + (b.x - a.x) * r, y: a.y + (b.y - a.y) * r });
+    if (f < 1) anim = requestAnimationFrame(tick); else done();
+  };
+  anim = requestAnimationFrame(tick);
+}
+
+function ring(p, ok) {
+  const r = $("ring"); r.setAttribute("cx", p.x); r.setAttribute("cy", p.y); r.setAttribute("stroke", ok ? "var(--ok)" : "var(--bad)");
+  if (reduce) { r.setAttribute("r", 26); return; }
+  const t0 = performance.now();
+  const f = (now) => { const k = Math.min(1, (now - t0) / 700); r.setAttribute("r", 14 + 22 * k); r.setAttribute("opacity", 1 - k); if (k < 1) requestAnimationFrame(f); };
+  requestAnimationFrame(f);
+}
+
+function headers(st, prev) {
+  const L = st.pkt;
+  if (!L || !L.length) return '<p class="empty">Nothing on the wire at this step.</p>';
+  const old = {}; const oldN = new Set();
+  (prev && prev.pkt || []).forEach((l) => { oldN.add(l.n); l.f.forEach(([k, v]) => (old[l.n + "|" + k] = v)); });
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  return L.map((l) => `<div class="layer${prev && !oldN.has(l.n) ? " new" : ""}" style="--c:${LC[l.c]}"><b>${esc(l.n)}</b><dl class="kv">${l.f.map(([k, v]) => {
+    const key = l.n + "|" + k; const chg = prev && key in old && old[key] !== v;
+    return `<dt>${esc(k)}</dt><dd class="${chg ? "chg" : ""}">${esc(v)}</dd>`; }).join("")}</dl></div>`).join("");
+}
+
+function show(i, animate) {
+  idx = Math.max(0, Math.min(sc.steps.length - 1, i));
+  const st = sc.steps[idx], prev = idx ? sc.steps[idx - 1] : null;
+  $("stepno").textContent = `Step ${idx + 1} of ${sc.steps.length}`;
+  $("stitle").textContent = st.t;
+  $("sdesc").innerHTML = st.d;
+  $("hdr").innerHTML = headers(st, prev);
+  const cmd = st.cmd || sc.steps.slice(0, idx).reverse().find((s) => s.cmd)?.cmd || sc.steps.find((s) => s.cmd)?.cmd;
+  $("trybox").style.display = cmd ? "" : "none"; $("cmd").textContent = cmd || "";
+  document.querySelectorAll(".bx").forEach((g) => g.classList.toggle("hl", (st.hl || []).includes(g.id.slice(2))));
+  [...$("dots").children].forEach((b, k) => b.setAttribute("aria-current", k === idx));
+  $("prev").disabled = idx === 0; $("next").disabled = idx === sc.steps.length - 1;
+  // a packet resting on a box sits on its bottom edge, so the label stays readable
+  const pts = (st.go || []).map((a) => (a.includes(".") && !a.endsWith(".c")) ? anchor(a) : anchor(a.split(".")[0] + ".b"));
+  const pk = $("pk"); pk.style.display = pts.length ? "" : "none";
+  pk.setAttribute("class", "");
+  const L = st.pkt || []; const top = st.tok === "token" ? "info" : (L[0] || { c: "l3" }).c;
+  pk.querySelector("rect").setAttribute("fill", LC[top]);
+  pk.querySelector("text").textContent = pktLabel(st);
+  $("trail").setAttribute("d", pts.length > 1 ? "M" + pts.map((p) => `${p.x},${p.y}`).join("L") : "");
+  $("ring").setAttribute("r", 0);
+  const end = () => {
+    if (st.tok === "drop" || st.tok === "ok") { pk.setAttribute("class", st.tok); ring(pts[pts.length - 1], st.tok === "ok"); }
+    if (playing) timer = setTimeout(() => { if (idx < sc.steps.length - 1) show(idx + 1, true); else setPlay(false); }, (2600 + st.d.length * 18) / +$("speed").value);
+  };
+  if (!pts.length) { end(); return; }
+  if (animate) { place(pts[0]); move(pts, end); } else { place(pts[pts.length - 1]); end(); }
+}
+
+function setPlay(on) {
+  playing = on; clearTimeout(timer); $("play").textContent = on ? "Pause" : idx === sc.steps.length - 1 ? "Replay" : "Play";
+}
+
+function load() {
+  const h = location.hash.slice(1);
+  si = Math.max(0, SCENES.findIndex((s) => s.id === h));
+  sc = SCENES[si];
+  setPlay(false); cancelAnimationFrame(anim);
+  [...$("nav").children].forEach((b, k) => b.setAttribute("aria-current", k === si));
+  $("nav").children[si].scrollIntoView({ block: "nearest", inline: "nearest" });
+  $("title").textContent = sc.title; $("intro").innerHTML = sc.intro;
+  $("mod").textContent = sc.module[1]; $("mod").href = REPO + sc.module[0] + "/README.md";
+  $("dots").innerHTML = sc.steps.map((s, k) => `<button data-k="${k}" aria-label="Step ${k + 1}: ${s.t.replace(/"/g, "")}">${k + 1}</button>`).join("");
+  drawScene(); show(0, false); setPlay(false);
+}
+
+$("dots").onclick = (e) => { const b = e.target.closest("button"); if (b) { setPlay(false); show(+b.dataset.k, true); } };
+$("prev").onclick = () => { setPlay(false); show(idx - 1, true); };
+$("next").onclick = () => { setPlay(false); show(idx + 1, true); };
+$("play").onclick = () => {
+  if (playing) { setPlay(false); return; }
+  if (idx === sc.steps.length - 1) { setPlay(true); show(0, true); return; }
+  setPlay(true); show(idx + 1, true);
+};
+$("copy").onclick = async () => { try { await navigator.clipboard.writeText($("cmd").textContent); $("copy").textContent = "Copied"; } catch { $("copy").textContent = "Select and copy"; } setTimeout(() => ($("copy").textContent = "Copy"), 1500); };
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest("select")) return;
+  if (e.key === "ArrowRight") $("next").click();
+  else if (e.key === "ArrowLeft") $("prev").click();
+  else if (e.key === " " && !e.target.closest("button")) { e.preventDefault(); $("play").click(); }
+});
+addEventListener("hashchange", load);
+buildNav(); load();
+}
+</script>
+</body>
+</html>

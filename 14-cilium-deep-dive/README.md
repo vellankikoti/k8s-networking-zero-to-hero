@@ -17,6 +17,8 @@
 
 ---
 
+> 🎬 **See it move first:** [HTTP rules through Envoy](https://vellankikoti.github.io/k8s-networking-zero-to-hero/animations/#envoy) · [VXLAN and identities on the wire](https://vellankikoti.github.io/k8s-networking-zero-to-hero/animations/#cross-node). Step through the packet's journey and watch its headers change, then come back and prove it here. (Offline: open `docs/animations/index.html` from your clone.)
+
 ## What you will learn
 
 - [ ] The **parts** of Cilium (agent, operator, CNI plugin, Envoy, Hubble) and where each runs

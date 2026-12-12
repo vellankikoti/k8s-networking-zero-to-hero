@@ -15,6 +15,8 @@
 
 ---
 
+> 🎬 **See it move first:** [eBPF redirect between Pods](https://vellankikoti.github.io/k8s-networking-zero-to-hero/animations/#same-node) · [eBPF socket load balancing](https://vellankikoti.github.io/k8s-networking-zero-to-hero/animations/#service). Step through the packet's journey and watch its headers change, then come back and prove it here. (Offline: open `docs/animations/index.html` from your clone.)
+
 ## What you will learn
 
 - [ ] What eBPF is, in plain English

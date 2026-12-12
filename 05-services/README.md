@@ -15,6 +15,8 @@
 
 ---
 
+> 🎬 **See it move first:** [How a Service IP works](https://vellankikoti.github.io/k8s-networking-zero-to-hero/animations/#service) · [From your laptop to a Pod (NodePort)](https://vellankikoti.github.io/k8s-networking-zero-to-hero/animations/#nodeport). Step through the packet's journey and watch its headers change, then come back and prove it here. (Offline: open `docs/animations/index.html` from your clone.)
+
 ## What you will learn
 
 - [ ] How a **Service** gives a stable name + IP in front of changing Pods
