@@ -256,6 +256,12 @@ cilium hubble ui
 
 This port-forwards the UI and opens `http://localhost:12000`. Choose the **default** namespace.
 
+> 🌐 **Killercoda, iximiuz Labs or a remote VM?** `cilium hubble ui` listens on the VM's `127.0.0.1`, which your browser can't reach. Use this instead, then open port `12000` in the lab's port menu ([why, and how per platform](../00-setup/README.md#opening-a-web-ui-from-killercoda-iximiuz-labs-or-a-remote-vm)):
+>
+> ```bash
+> kubectl -n kube-system port-forward --address 0.0.0.0 svc/hubble-ui 12000:80 &
+> ```
+
 What to look for:
 
 1. **Boxes** = workloads (`pizza-shop`, `kitchen`, `pod-a`...). **Arrows** = who talks to whom. You get an architecture diagram that draws itself.
@@ -291,7 +297,7 @@ kubectl -n cilium-monitoring rollout status deploy/grafana
 kubectl -n cilium-monitoring port-forward svc/prometheus 9090:9090 &
 ```
 
-Open `http://localhost:9090` and try these queries (or use curl as below):
+Open `http://localhost:9090` (browser lab: add `--address 0.0.0.0` and open port `9090`, [see Module 00](../00-setup/README.md#opening-a-web-ui-from-killercoda-iximiuz-labs-or-a-remote-vm)) and try these queries (or use curl as below):
 
 | Question | PromQL |
 |---|---|
@@ -333,7 +339,7 @@ curl -s localhost:9090/api/v1/label/__name__/values | jq -r '.data[]' | grep ^hu
 kubectl -n cilium-monitoring port-forward svc/grafana 3000:3000 &
 ```
 
-Open `http://localhost:3000` (anonymous access is enabled in this example). Go to **Dashboards** and open:
+Open `http://localhost:3000` (browser lab: add `--address 0.0.0.0` and open port `3000`) (anonymous access is enabled in this example). Go to **Dashboards** and open:
 
 | Dashboard | Shows |
 |---|---|
