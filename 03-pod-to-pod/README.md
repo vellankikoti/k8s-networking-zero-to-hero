@@ -15,6 +15,8 @@
 
 ---
 
+> 🎬 **See it move first:** [Pod to Pod on one node](https://vellankikoti.github.io/k8s-networking-zero-to-hero/animations/#same-node) · [Pod to Pod across nodes](https://vellankikoti.github.io/k8s-networking-zero-to-hero/animations/#cross-node). Step through the packet's journey and watch its headers change, then come back and prove it here. (Offline: open `docs/animations/index.html` from your clone.)
+
 ## What you will learn
 
 - [ ] How a packet goes from Pod A to Pod B **on the same node** (no bridge!)

@@ -53,6 +53,10 @@ By the end, you'll answer all of these **from experience**, not from memory.
 | 14 | [**Cilium deep dive**](./14-cilium-deep-dive/README.md) | Identities → eBPF policy maps, conntrack/NAT, **kill the agent with zero packet loss**, switch **tunnel → native routing** live, **WireGuard** on the wire, the socket LB | 90 min |
 | 15 | [**eBPF with Python**](./15-ebpf-python/README.md) | Write your own tools: connection snitch, handshake stopwatch, retransmit radar, **drop detective with kernel drop reasons**, and a live **network X-ray** | 75 min |
 
+### 🎬 Watch it happen: animated packet journeys
+
+Before (or after) a module, watch the packet do it: **[Kubernetes networking, animated](https://vellankikoti.github.io/k8s-networking-zero-to-hero/animations/)**. Eleven step-by-step journeys (Pod IPs, same-node and cross-node traffic, VXLAN, Services, DNS, NetworkPolicy, NodePort, hostNetwork, Envoy, port-forward, Calico BGP) show every hop, every header change and the command that proves it in your lab. Offline? Open [`docs/animations/index.html`](docs/animations/) from your clone. [More about it](docs/animations/README.md).
+
 **Do the modules in order.** Each one builds on the apps and ideas of the previous ones. Modules 13–15 assume you finished 00–12.
 
 ---
@@ -162,6 +166,7 @@ When you're done (or want to start over):
 ├── 13-calico-deep-dive/       second kind cluster on Calico: BGP, IPAM, VXLAN pool, Felix
 ├── 14-cilium-deep-dive/       identities, policy maps, native routing, WireGuard, socket LB
 ├── 15-ebpf-python/labs/       Python + bpftrace tools: snitch, stopwatch, radar, drops, X-ray
+├── docs/animations/           interactive packet-journey animations (open index.html)
 ├── docs/images/               all architecture diagrams (SVG)
 ├── docs/diagrams/             the diagram generator and its layout checker
 └── scripts/                   install, setup, cleanup

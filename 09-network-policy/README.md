@@ -15,6 +15,8 @@
 
 ---
 
+> 🎬 **See it move first:** [How a NetworkPolicy drops a packet](https://vellankikoti.github.io/k8s-networking-zero-to-hero/animations/#policy). Step through the packet's journey and watch its headers change, then come back and prove it here. (Offline: open `docs/animations/index.html` from your clone.)
+
 ## What you will learn
 
 - [ ] Why Kubernetes is "allow all" by default, and why that's dangerous
