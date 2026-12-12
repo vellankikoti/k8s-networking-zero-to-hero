@@ -782,9 +782,81 @@ docker run --rm --network kind nicolaka/netshoot curl -sk https://172.18.0.4:644
 
 | Door | Example | Used for | Module |
 |---|---|---|---|
-| `kubectl port-forward` | `kubectl -n kube-system port-forward svc/hubble-ui 12000:80` → <http://localhost:12000> | debugging, admin UIs | 08 |
+| `kubectl port-forward` | `kubectl -n kube-system port-forward svc/hubble-ui 12000:80` → <http://localhost:12000> (browser lab? [see below](#opening-a-web-ui-from-killercoda-iximiuz-labs-or-a-remote-vm)) | debugging, admin UIs | 08 |
 | A **Service** (NodePort / LoadBalancer) | port `31100` on your laptop (mapped in `kind-config.yaml`) | real traffic | 05 |
 | **Ingress / API gateway** | Emissary on port `31211` | HTTP routing by host/path | 10 |
+
+### Opening a web UI from Killercoda, iximiuz Labs or a remote VM
+
+`port-forward` "works" there, but the browser shows nothing. Read the output again:
+
+```text
+Forwarding from 127.0.0.1:12000 -> 8081
+Forwarding from [::1]:12000 -> 8081
+```
+
+`127.0.0.1` is the **loopback** address: it only accepts connections that start **on the same machine**. On your own laptop that's fine, because the browser is on that machine. In a browser-based lab it isn't:
+
+```text
+ Your browser ──► lab proxy (https://...-12000.killercoda.com) ──► VM's network card (eth0) :12000 ──✗ nobody listening there
+                                                                    VM's loopback 127.0.0.1:12000 ──► kubectl ──► hubble-ui Pod
+```
+
+The lab's proxy reaches the VM through its network card, not through loopback, so it never finds `kubectl`. Same networking lesson as Step 4b: **an address you listen on decides who can reach you.**
+
+**1. Prove it is the listen address, not the UI.** Inside the VM:
+
+```bash
+kubectl -n kube-system port-forward svc/hubble-ui 12000:80 &
+sleep 2
+curl -s -o /dev/null -w "from the VM itself: %{http_code}\n" http://127.0.0.1:12000/
+ss -tlnp | grep 12000
+```
+
+```text
+from the VM itself: 200
+LISTEN 0  4096   127.0.0.1:12000   0.0.0.0:*   users:(("kubectl",pid=4321,fd=8))
+LISTEN 0  4096       [::1]:12000      [::]:*   users:(("kubectl",pid=4321,fd=9))
+```
+
+`200` = the UI is fine. `127.0.0.1:12000` = it's only listening on loopback.
+
+**2. Listen on every interface instead.** Stop it and start it again with `--address 0.0.0.0`:
+
+```bash
+kill %1
+kubectl -n kube-system port-forward --address 0.0.0.0 svc/hubble-ui 12000:80 &
+sleep 2
+ss -tlnp | grep 12000
+```
+
+```text
+LISTEN 0  4096   0.0.0.0:12000   0.0.0.0:*   users:(("kubectl",pid=4388,fd=8))
+```
+
+`0.0.0.0` = "any address this machine has", including `eth0`, which is where the proxy arrives.
+
+**3. Open the port in the lab's UI.**
+
+| Where you are | How to open port `12000` |
+|---|---|
+| **Killercoda** | Top-right menu (☰) → **Traffic / Ports** → type `12000` → **Access**. A new tab opens on a URL like `https://<id>-12000.<region>.killercoda.com`. |
+| **iximiuz Labs** | In the playground, use the machine's menu → **Expose HTTP port** (or the **+** next to the tabs) → `12000`, then open the link it gives you. |
+| **Remote VM over SSH** (cloud, Multipass, a server) | Skip `--address`. From your laptop: `ssh -L 12000:127.0.0.1:12000 <user>@<vm>`, keep the session open, browse `http://localhost:12000`. The tunnel arrives on the VM's loopback, so the default is right. |
+
+The same recipe works for every UI in the course. Only the Service and the port change:
+
+| UI | Command (add `--address 0.0.0.0` in a browser lab) | Port to open | Module |
+|---|---|---|---|
+| Hubble UI | `kubectl -n kube-system port-forward svc/hubble-ui 12000:80` | 12000 | 08 |
+| Prometheus | `kubectl -n cilium-monitoring port-forward svc/prometheus 9090:9090` | 9090 | 08 |
+| Grafana | `kubectl -n cilium-monitoring port-forward svc/grafana 3000:3000` | 3000 | 08 |
+| Emissary diagnostics | `kubectl -n emissary port-forward deploy/emissary-ingress 8877:8877` | 8877 | 10 |
+| Calico Whisker | `kubectl -n calico-system port-forward svc/whisker 8081:8081` | 8081 | 13 |
+
+> ⚠️ `0.0.0.0` means **anyone who can reach the VM** can reach the UI. That's fine on a throwaway lab VM. On a cloud VM with a public IP, use the SSH tunnel instead. It's the same reason hostNetwork Pods need firewalls (B above).
+
+> 💡 The `hubble` **CLI** (`cilium hubble port-forward &`) doesn't need any of this: the CLI runs on the VM itself, so loopback is exactly right.
 
 Even inside the cluster, nobody uses CoreDNS's Pod IP. Pods use its **Service** IP, from the third address system:
 

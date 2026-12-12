@@ -568,7 +568,7 @@ kubectl -n tunnel exec tun-a -- curl -s -m 3 -o /dev/null -w "%{http_code}\n" ht
 kubectl port-forward -n calico-system svc/whisker 8081:8081
 ```
 
-Open <http://localhost:8081>, re-run the curls, and watch **allowed** and **denied** flows appear with the policy that decided them. That's the same job as Hubble in Module 08.
+Open <http://localhost:8081> (Killercoda / iximiuz Labs: add `--address 0.0.0.0` and open port `8081` in the lab's port menu, [see Module 00](../00-setup/README.md#opening-a-web-ui-from-killercoda-iximiuz-labs-or-a-remote-vm)), re-run the curls, and watch **allowed** and **denied** flows appear with the policy that decided them. That's the same job as Hubble in Module 08.
 
 Clean up the policies:
 
