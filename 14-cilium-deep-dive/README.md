@@ -499,6 +499,9 @@ CW="kubectl -n kube-system exec $CILIUM_W -c cilium-agent --"
 cilium upgrade --version 1.20.3 --reuse-values \
   --set encryption.enabled=true --set encryption.type=wireguard
 kubectl -n kube-system rollout restart ds/cilium && kubectl -n kube-system rollout status ds/cilium
+# the restart replaced the agent Pod: look up its new name
+CILIUM_W=$(kubectl -n kube-system get pod -l k8s-app=cilium --field-selector spec.nodeName=k8s-networking-worker -o jsonpath='{.items[0].metadata.name}')
+CW="kubectl -n kube-system exec $CILIUM_W -c cilium-agent --"
 $CW cilium-dbg encrypt status
 docker exec k8s-networking-worker ip -br link show cilium_wg0
 ```

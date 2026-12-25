@@ -343,7 +343,8 @@ sudo grep -o '{ [0-9]*, "[A-Z_]*" }' /sys/kernel/tracing/events/skb/kfree_skb/fo
 ```bash
 python3 04_drop_detective.py 8 &
 sleep 2
-curl -s -m 2 10.244.9.10:81; curl -s -m 1 10.244.9.10:82
+curl -s -m 2 10.244.9.10:81 ; echo "curl exit $?"      # 28 = timed out (dropped)
+curl -s -m 1 10.244.9.10:82 ; echo "curl exit $?"      # 7 = refused (closed)
 for i in 1 2 3; do echo hi > /dev/udp/10.244.9.10/9999; done
 wait
 ```
@@ -377,7 +378,7 @@ POD_B=$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')
 kubectl apply -f ../../14-cilium-deep-dive/manifests/allow-a-to-b.yaml
 python3 04_drop_detective.py 15 &
 sleep 3
-kubectl exec pod-c -- curl -s -m 4 -o /dev/null $POD_B
+kubectl exec pod-c -- curl -s -m 4 -o /dev/null $POD_B ; echo "pod-c exit=$?"    # denied by the policy
 wait
 hubble observe --verdict DROPPED --last 5      # Hubble's answer to the same question
 kubectl delete -f ../../14-cilium-deep-dive/manifests/allow-a-to-b.yaml
@@ -404,7 +405,9 @@ Real experts use both: the kernel view catches drops **outside** Cilium (iptable
 ```bash
 python3 05_xray.py 8 &
 sleep 2
-curl -s -o /dev/null 10.244.9.10; curl -s -m 2 10.244.9.10:81; curl -s -m1 10.244.9.10:82
+curl -s -o /dev/null 10.244.9.10                         # port 80: answers
+curl -s -m 2 10.244.9.10:81 ; echo "curl exit $?"       # port 81: dropped
+curl -s -m 1 10.244.9.10:82 ; echo "curl exit $?"       # port 82: refused
 echo x > /dev/udp/10.244.9.10/9999
 wait
 ```

@@ -115,6 +115,7 @@ Read [`manifests/01-default-deny.yaml`](./manifests/01-default-deny.yaml): `podS
 <!-- test: fails -->
 ```bash
 kubectl apply -f 09-network-policy/manifests/01-default-deny.yaml
+sleep 3                     # give Cilium a moment to start enforcing the policy
 kubectl exec pod-a -- curl -s -o /dev/null -w "%{http_code}\n" --max-time 2 kitchen
 ```
 
@@ -205,6 +206,7 @@ Read [`manifests/03-kitchen-l7.yaml`](./manifests/03-kitchen-l7.yaml):
 
 ```bash
 kubectl apply -f 09-network-policy/manifests/03-kitchen-l7.yaml
+sleep 3                     # give Cilium a moment to start enforcing the policy
 for p in / /api/menu /admin; do
   echo -n "GET $p -> "; kubectl exec pod-a -- curl -s -o /dev/null -w "%{http_code}\n" kitchen$p
 done

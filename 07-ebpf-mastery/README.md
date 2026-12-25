@@ -514,9 +514,14 @@ kubectl -n kube-system rollout status ds/tetragon
 ### See every process in pod-a (no policy needed)
 
 ```bash
-kubectl -n kube-system exec ds/tetragon -c tetragon -- \
-  tetra getevents -o compact --pods pod-a &
+# each node has its own Tetragon, which only sees that node: use the one next to pod-a
+TETRA=$(kubectl -n kube-system get pod -l app.kubernetes.io/name=tetragon \
+  --field-selector spec.nodeName=$(kubectl get pod pod-a -o jsonpath='{.spec.nodeName}') -o name)
+kubectl -n kube-system exec $TETRA -c tetragon -- tetra getevents -o compact --pods pod-a &
+sleep 3                                   # let the event stream connect
 kubectl exec pod-a -- curl -s -o /dev/null kitchen
+sleep 3                                   # let the events arrive
+kill %1                                   # stop watching
 ```
 
 You'll see `🚀 process default/pod-a /usr/bin/curl kitchen` and `💥 exit` events, with the full command line.
@@ -527,10 +532,18 @@ You'll see `🚀 process default/pod-a /usr/bin/curl kitchen` and `💥 exit` ev
 
 ```bash
 kubectl apply -f 07-ebpf-mastery/labs/tetragon-watch-connect.yaml
+sleep 3                                   # Tetragon loads the new kprobe
+# each node has its own Tetragon, which only sees that node: use the one next to pod-a
+TETRA=$(kubectl -n kube-system get pod -l app.kubernetes.io/name=tetragon \
+  --field-selector spec.nodeName=$(kubectl get pod pod-a -o jsonpath='{.spec.nodeName}') -o name)
+kubectl -n kube-system exec $TETRA -c tetragon -- tetra getevents -o compact --pods pod-a &
+sleep 3                                   # let the event stream connect
 kubectl exec pod-a -- curl -s -o /dev/null kitchen
+sleep 3                                   # let the events arrive
+kill %1                                   # stop watching
 ```
 
-The event stream now shows `🔌 connect default/pod-a /usr/bin/curl tcp 10.244.2.110:45958 -> 10.244.1.149:80`: **which binary**, in **which Pod**, connected **where** — note the destination is already the **backend Pod**, because Cilium translated the Service IP at the socket layer.
+The event stream shows `🔌 connect default/pod-a /usr/bin/curl tcp 10.244.2.110:45958 -> 10.244.1.149:80`: **which binary**, in **which Pod**, connected **where** — note the destination is already the **backend Pod**, because Cilium translated the Service IP at the socket layer.
 
 ### Policy 2 — Kill a "reverse shell" in the kernel 💀
 
@@ -539,7 +552,15 @@ The event stream now shows `🔌 connect default/pod-a /usr/bin/curl tcp 10.244.
 ```bash
 POD_B=$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')
 kubectl apply -f 07-ebpf-mastery/labs/tetragon-kill-bad-connect.yaml
+sleep 3                                   # Tetragon loads the new policy
+# each node has its own Tetragon, which only sees that node: use the one next to pod-a
+TETRA=$(kubectl -n kube-system get pod -l app.kubernetes.io/name=tetragon \
+  --field-selector spec.nodeName=$(kubectl get pod pod-a -o jsonpath='{.spec.nodeName}') -o name)
+kubectl -n kube-system exec $TETRA -c tetragon -- tetra getevents -o compact --pods pod-a &
+sleep 3                                   # let the event stream connect
 kubectl exec pod-a -- curl -s --max-time 3 http://$POD_B:4444; echo "exit code: $?"
+sleep 3                                   # let the events arrive
+kill %1                                   # stop watching
 ```
 
 Expected: `exit code: 137` (128 + 9 = killed by SIGKILL), and the event stream shows the `tcp_connect` call followed by curl's exit with `SIGKILL`. The process died **inside the kernel**, before the connection attempt left the Pod. Normal traffic (`curl $POD_B`) still works.

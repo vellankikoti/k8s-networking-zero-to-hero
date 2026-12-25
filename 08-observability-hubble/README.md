@@ -318,6 +318,11 @@ Open `http://localhost:9090` (browser lab: add `--address 0.0.0.0` and open port
 From the terminal:
 
 ```bash
+# a fresh Prometheus needs a minute or two to collect data: wait until it has Hubble flows
+for i in $(seq 24); do
+  curl -s localhost:9090/api/v1/query --data-urlencode 'query=hubble_flows_processed_total' | grep -q '"result":\[{' && break
+  sleep 5
+done
 curl -s localhost:9090/api/v1/query \
   --data-urlencode 'query=sum(rate(hubble_flows_processed_total[1m])) by (verdict)' \
   | jq -c '.data.result[] | [.metric.verdict, .value[1]]'
