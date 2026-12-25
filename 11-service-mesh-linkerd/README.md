@@ -138,21 +138,28 @@ kubectl -n food-court debug $WAITER --profile=netadmin --image=nicolaka/netshoot
   --target=whoami -c sniff -- timeout 20 tcpdump -i eth0 -nn -A "tcp port 80"
 ```
 
-The sniffer runs for 20 seconds. Quickly, in another terminal, place three orders:
+The sniffer now records for **20 seconds**, in the background. Right away, place three orders. Send them **straight to that waiter Pod**: the `waiter` Service would spread them over both waiters, and some would miss the one you're listening to.
 
 ```bash
+WAITER=$(kubectl -n food-court get pod -l app=waiter,version=v1 -o jsonpath='{.items[0].metadata.name}')
+WAITER_IP=$(kubectl -n food-court get pod $WAITER -o jsonpath='{.status.podIP}')
 for i in 1 2 3; do
-  kubectl -n food-court exec deploy/customer -- curl -s -o /dev/null \
-    -H "Authorization: Bearer SECRET-PIZZA-TOKEN" http://waiter/
+  kubectl -n food-court exec deploy/customer -- curl -s -o /dev/null -w "%{http_code}\n" \
+    -H "Authorization: Bearer SECRET-PIZZA-TOKEN" http://$WAITER_IP/
 done
 ```
 
-In the sniffer:
+Wait for the capture to finish, then read what the sniffer caught:
+
+```bash
+WAITER=$(kubectl -n food-court get pod -l app=waiter,version=v1 -o jsonpath='{.items[0].metadata.name}')
+sleep 20                                   # the capture lasts 20 seconds
+kubectl -n food-court logs $WAITER -c sniff | grep -a -E "GET / HTTP|Authorization"
+```
 
 ```text
-IP 10.244.2.67.33250 > 10.244.1.110.80: Flags [P.], ... length 118: HTTP: GET / HTTP/1.1
+IP 10.244.2.67.33250 > 10.244.1.110.80: Flags [P.], ... length 117: HTTP: GET / HTTP/1.1
 ..&GET / HTTP/1.1
-Host: waiter
 Authorization: Bearer SECRET-PIZZA-TOKEN
 ```
 
@@ -215,11 +222,23 @@ kubectl -n food-court debug $WAITER --profile=netadmin --image=nicolaka/netshoot
   --target=whoami -c sniff2 -- timeout 20 tcpdump -i eth0 -nn -A "tcp port 4143 or tcp port 80"
 ```
 
+Again, right away, three orders straight to that waiter Pod:
+
 ```bash
+WAITER=$(kubectl -n food-court get pod -l app=waiter,version=v1 -o jsonpath='{.items[0].metadata.name}')
+WAITER_IP=$(kubectl -n food-court get pod $WAITER -o jsonpath='{.status.podIP}')
 for i in 1 2 3; do
-  kubectl -n food-court exec deploy/customer -c netshoot -- curl -s -o /dev/null \
-    -H "Authorization: Bearer SECRET-PIZZA-TOKEN" http://waiter/
+  kubectl -n food-court exec deploy/customer -c netshoot -- curl -s -o /dev/null -w "%{http_code}\n" \
+    -H "Authorization: Bearer SECRET-PIZZA-TOKEN" http://$WAITER_IP/
 done
+```
+
+Wait for the capture to finish, then look at the packets:
+
+```bash
+WAITER=$(kubectl -n food-court get pod -l app=waiter,version=v1 -o jsonpath='{.items[0].metadata.name}')
+sleep 20
+kubectl -n food-court logs $WAITER -c sniff2 | grep -a " IP " | head -5
 ```
 
 ```text
@@ -232,7 +251,8 @@ IP 10.244.2.171.49114 > 10.244.2.183.4143: Flags [P.], seq 1:1515, ... length 15
 Count it:
 
 ```bash
-kubectl -n food-court logs $WAITER -c sniff2 | grep -ac SECRET
+WAITER=$(kubectl -n food-court get pod -l app=waiter,version=v1 -o jsonpath='{.items[0].metadata.name}')
+kubectl -n food-court logs $WAITER -c sniff2 | grep -a SECRET | wc -l      # lines containing the token
 ```
 
 ```text
@@ -287,6 +307,7 @@ prometheus   chef        linkerd-viz   food-court   √
 
 ### Watch individual requests live: `tap`
 
+<!-- test: timeout 20 -->
 ```bash
 linkerd viz tap deploy/chef -n food-court
 # in another terminal:

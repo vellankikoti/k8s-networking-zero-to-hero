@@ -142,6 +142,7 @@ default via 10.244.2.181 dev eth0 mtu 1450
 Ask the kernel how it would reach `pod-c`:
 
 ```bash
+POD_C=$(kubectl get pod pod-c -o jsonpath='{.status.podIP}')   # pod-c's IP, on the other worker
 kubectl exec pod-a -- ip route get $POD_C
 ```
 
@@ -152,6 +153,7 @@ kubectl exec pod-a -- ip route get $POD_C
 ### The ARP table
 
 ```bash
+POD_B=$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')   # pod-b's IP, on the same worker
 kubectl exec pod-a -- ping -c1 $POD_B
 kubectl exec pod-a -- ip neigh
 ```
@@ -243,6 +245,7 @@ kubectl delete pod port-clash
 
 The Pod said its cable's other end is interface **75** (`eth0@if75`). Let's find number 75 on the node. Two ways to get a shell on a node:
 
+<!-- test: skip opens an interactive shell; shown for reference -->
 ```bash
 # Option 1 (kind only): the node is a Docker container
 docker exec -it k8s-networking-worker bash
@@ -264,10 +267,13 @@ pod-a's cable ends at interface #75 on the node
 lxcb33bcef9156f@if74
 ```
 
-There it is: **`lxcb33bcef9156f`** — the node's end of `pod-a`'s cable (`@if74` points back to the Pod's `eth0`, which is #74 inside the Pod). Now check its MAC:
+There it is: **`lxcb33bcef9156f`** (yours has a different random name) — the node's end of `pod-a`'s cable (`@if74` points back to the Pod's `eth0`, which is #74 inside the Pod). Now check its MAC:
 
 ```bash
-docker exec k8s-networking-worker ip link show lxcb33bcef9156f | grep ether
+# find pod-a's lxc device again (its name is different in every cluster), then show its MAC
+IFINDEX=$(kubectl exec pod-a -- cat /sys/class/net/eth0/iflink)
+LXC=$(docker exec k8s-networking-worker ip -o link | awk -F': ' -v i=$IFINDEX '$1==i {print $2}' | cut -d@ -f1)
+docker exec k8s-networking-worker ip link show $LXC | grep ether
 ```
 
 ```text
@@ -345,6 +351,8 @@ Here's the whole sequence, now that you've seen every piece:
 See it in the agent's log:
 
 ```bash
+CILIUM_WORKER=$(kubectl -n kube-system get pod -l k8s-app=cilium \
+  --field-selector spec.nodeName=k8s-networking-worker -o name)
 kubectl delete pod pod-b && kubectl apply -f 02-pod-networking/manifests/pods.yaml
 kubectl -n kube-system logs $CILIUM_WORKER -c cilium-agent --since=1m | grep -iE "endpoint|ipam" | head -5
 ```
@@ -356,6 +364,7 @@ kubectl -n kube-system logs $CILIUM_WORKER -c cilium-agent --since=1m | grep -iE
 `pod-c` runs nginx, which logs the **source IP** of every visitor:
 
 ```bash
+POD_C=$(kubectl get pod pod-c -o jsonpath='{.status.podIP}')
 kubectl exec pod-a -- curl -s -o /dev/null $POD_C
 kubectl logs pod-c --tail=1
 ```

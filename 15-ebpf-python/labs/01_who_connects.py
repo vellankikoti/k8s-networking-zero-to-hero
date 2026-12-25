@@ -5,8 +5,8 @@ Print every NEW outgoing TCP connection on the node: which process,
 from where, to where, and what KIND of address the destination is
 (a Pod, a Service, a node, or the outside world).
 
-    sudo python3 01_who_connects.py            # run until Ctrl-C
-    sudo python3 01_who_connects.py 30         # stop after 30 seconds
+    python3 01_who_connects.py            # run until Ctrl-C
+    python3 01_who_connects.py 30         # stop after 30 seconds
 """
 import sys
 from ebpf_py import events, printf_fields, ip4, kind_of

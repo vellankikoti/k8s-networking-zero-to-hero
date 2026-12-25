@@ -62,6 +62,14 @@ You need the cluster from Module 00 and the Hubble port-forward (`cilium hubble 
 
 > 🙈 **Don't read the YAML files first.** Deploy, observe the symptoms, and investigate with the method. Solutions are in collapsible sections.
 
+Start Hubble's connection (it lets the `hubble` command see flows; harmless if it's already running from an earlier module):
+
+```bash
+cilium hubble port-forward &      # Hubble Relay on localhost:4245
+sleep 3                           # give it a moment to start listening
+hubble status
+```
+
 ---
 
 ## 🚨 Incident 1 — "Checkout is down!"
@@ -266,7 +274,10 @@ exit=6
 Exit **6** → DNS. But CoreDNS is fine for everyone else:
 
 ```bash
-kubectl run dns-check --rm -it --restart=Never --image=nicolaka/netshoot -- nslookup kubernetes.default
+kubectl run dns-check --restart=Never --image=nicolaka/netshoot -- nslookup kubernetes.default
+kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/dns-check --timeout=120s
+kubectl logs dns-check          # a Pod in the default namespace resolves names fine
+kubectl delete pod dns-check
 ```
 
 <details>
@@ -318,6 +329,7 @@ kubectl delete ns prod-incident incident-2 incident-3
 
 ### "Is it DNS?"
 
+<!-- test: skip cheat-sheet template with placeholders (POD, NS...) -->
 ```bash
 kubectl exec POD -- cat /etc/resolv.conf
 kubectl exec POD -- nslookup SVC.NAMESPACE
@@ -327,6 +339,7 @@ hubble observe --protocol dns --from-pod NS/POD --last 20
 
 ### Services and endpoints
 
+<!-- test: skip cheat-sheet template with placeholders (POD, NS...) -->
 ```bash
 kubectl get svc SVC -o wide                                  # selector, ports
 kubectl get endpointslices -l kubernetes.io/service-name=SVC # who's behind it
@@ -345,6 +358,7 @@ kubectl describe pod POD | grep -A5 Readiness                # why not Ready?
 
 ### Pod networking
 
+<!-- test: skip cheat-sheet template with placeholders (POD, NS...) -->
 ```bash
 kubectl exec POD -- ip addr; kubectl exec POD -- ip route
 kubectl exec POD -- ss -tlnp                                 # what is listening?
@@ -354,6 +368,7 @@ kubectl -n NS debug POD --profile=netadmin --image=nicolaka/netshoot --target=CO
 
 ### Cilium and Hubble
 
+<!-- test: skip cheat-sheet template with placeholders (POD, NS...) -->
 ```bash
 cilium status
 hubble observe --verdict DROPPED --last 50
@@ -367,6 +382,7 @@ cilium connectivity test                                     # full self-test (s
 
 ### Ingress and mesh
 
+<!-- test: skip cheat-sheet template with placeholders (POD, NS...) -->
 ```bash
 kubectl -n emissary port-forward deploy/emissary-ingress 8877 &   # then /ambassador/v0/diag/
 linkerd check; linkerd viz stat deploy -n NS; linkerd viz tap deploy/X -n NS

@@ -79,6 +79,7 @@ kubectl get networkpolicy,cnp          # should be empty
 
 Open two extra terminals:
 
+<!-- test: timeout 15 -->
 ```bash
 # Terminal 2: the order screen
 kubectl logs -f deploy/pizza-shop
@@ -97,12 +98,21 @@ kubectl exec pod-a -- curl -s -o /dev/null -w "%{http_code}\n" kitchen
 200
 ```
 
+Start Hubble's connection (it lets the `hubble` command see flows; harmless if it's already running from an earlier module):
+
+```bash
+cilium hubble port-forward &      # Hubble Relay on localhost:4245
+sleep 3                           # give it a moment to start listening
+hubble status
+```
+
 ---
 
 ## Step 1 — Lock every door: default deny ingress
 
 Read [`manifests/01-default-deny.yaml`](./manifests/01-default-deny.yaml): `podSelector: {}` (every Pod in the namespace) with `policyTypes: [Ingress]` and **no** ingress rules = nothing gets in.
 
+<!-- test: fails -->
 ```bash
 kubectl apply -f 09-network-policy/manifests/01-default-deny.yaml
 kubectl exec pod-a -- curl -s -o /dev/null -w "%{http_code}\n" --max-time 2 kitchen
@@ -162,6 +172,7 @@ Order screen, within a second:
 
 And the tester?
 
+<!-- test: fails -->
 ```bash
 kubectl exec pod-a -- curl -s -o /dev/null -w "%{http_code}\n" --max-time 2 kitchen
 ```
@@ -255,6 +266,7 @@ kubectl exec pod-a -- dig +short api.github.com
 
 Any other name is **refused by Cilium's DNS proxy** — fast and clear:
 
+<!-- test: fails -->
 ```bash
 kubectl exec pod-a -- nslookup example.com
 ```
@@ -265,6 +277,7 @@ kubectl exec pod-a -- nslookup example.com
 
 Even other Pods inside the cluster are now off-limits for `pod-a`:
 
+<!-- test: fails -->
 ```bash
 kubectl exec pod-a -- curl -s -o /dev/null -w "%{http_code}\n" --max-time 2 http://$(kubectl get pod pod-c -o jsonpath='{.status.podIP}')
 ```
@@ -293,6 +306,7 @@ kubectl -n kube-system exec $CILIUM_WORKER -c cilium-agent -- cilium-dbg fqdn ca
 
 Now from a normal internet connection:
 
+<!-- test: fails -->
 ```bash
 kubectl exec pod-a -- curl -s -o /dev/null -w "%{http_code}\n" --max-time 5 https://api.github.com   # allowed
 kubectl exec pod-a -- curl -s -o /dev/null -w "%{http_code}\n" --max-time 5 https://example.com      # blocked
@@ -307,7 +321,8 @@ The first one succeeds; the second fails at DNS (`exit code 6: could not resolve
 ## Clean up
 
 ```bash
-kubectl delete -f 09-network-policy/manifests/
+kubectl delete -f 09-network-policy/manifests/ --ignore-not-found
+sleep 5                     # give Cilium a few seconds to remove the policy and its DNS rules
 kubectl exec pod-a -- curl -s -o /dev/null -w "%{http_code}\n" kitchen     # 200 again
 ```
 

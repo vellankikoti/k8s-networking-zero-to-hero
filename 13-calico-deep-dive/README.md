@@ -371,6 +371,7 @@ IP 192.168.33.70 > 192.168.120.4: ICMP echo reply, id 7, seq 1, length 64
 ### 💥 Kill BGP and watch routes vanish
 
 ```bash
+WEB_C=$(kubectl get pod web-c -o jsonpath='{.status.podIP}')
 docker pause calico-lab-worker2                 # freeze the whole node: its BGP speaker goes silent
 # BGP only declares a silent peer dead when its "hold timer" expires (a few minutes). Watch:
 until ! docker exec calico-lab-worker ip route | grep -q "via $(docker inspect -f '{{.NetworkSettings.Networks.kind.IPAddress}}' calico-lab-worker2)"; do
@@ -427,6 +428,7 @@ blackhole 10.10.12.0/26 proto 80
 Now capture both kinds of traffic at once:
 
 ```bash
+WEB_C=$(kubectl get pod web-c -o jsonpath='{.status.podIP}')
 TUN_C=$(kubectl -n tunnel get pod tun-c -o jsonpath='{.status.podIP}')
 docker exec calico-lab-worker timeout 8 tcpdump -ni eth0 -c 6 "icmp or udp port 4789" &
 sleep 1
@@ -467,6 +469,7 @@ docker exec calico-lab-worker iptables-save -t nat | grep "$SVC_IP"
 Follow the chain:
 
 ```bash
+SVC_IP=$(kubectl get svc web -o jsonpath='{.spec.clusterIP}')
 CHAIN=$(docker exec calico-lab-worker iptables-save -t nat | grep "$SVC_IP" | grep -o "KUBE-SVC-[A-Z0-9]*" | head -1)
 docker exec calico-lab-worker iptables-save -t nat | grep "^-A $CHAIN"
 ```
@@ -519,6 +522,7 @@ kubectl exec web-a -- curl -s -m 2 -o /dev/null -w "%{http_code}\n" $WEB_B
 Every Pod gets two chains on its node: **`cali-tw-<cali dev>`** ("**t**o **w**orkload", ingress) and **`cali-fw-<cali dev>`** ("**f**rom **w**orkload", egress). Find `web-b`'s:
 
 ```bash
+WEB_B=$(kubectl get pod web-b -o jsonpath='{.status.podIP}')
 WEB_B_DEV=$(docker exec calico-lab-worker ip route | grep "^$WEB_B " | awk '{print $3}')
 echo $WEB_B_DEV
 docker exec calico-lab-worker iptables -L cali-tw-$WEB_B_DEV -n -v
@@ -527,6 +531,8 @@ docker exec calico-lab-worker iptables -L cali-tw-$WEB_B_DEV -n -v
 Now apply **default deny** for `role=web` Pods and look again:
 
 ```bash
+WEB_B=$(kubectl get pod web-b -o jsonpath='{.status.podIP}')
+WEB_B_DEV=$(docker exec calico-lab-worker ip route | grep "^$WEB_B " | awk '{print $3}')
 kubectl apply -f 13-calico-deep-dive/manifests/policy-default-deny.yaml
 sleep 2
 kubectl exec web-a -- curl -s -m 2 -o /dev/null -w "%{http_code}\n" $WEB_B ; echo "exit=$?"
@@ -536,6 +542,7 @@ docker exec calico-lab-worker iptables -L cali-tw-$WEB_B_DEV -n -v
 The `curl` times out (exit `28`), and the chain now jumps to a policy chain (`cali-pi-…`, **p**olicy **i**nbound) and ends with a **DROP** whose packet counter just went up. Now allow `web-a`:
 
 ```bash
+WEB_B=$(kubectl get pod web-b -o jsonpath='{.status.podIP}')
 kubectl apply -f 13-calico-deep-dive/manifests/policy-allow-web-a.yaml
 sleep 2
 kubectl exec web-a -- curl -s -m 2 -o /dev/null -w "%{http_code}\n" $WEB_B
@@ -545,6 +552,8 @@ docker exec calico-lab-worker sh -c 'iptables-save -t filter | grep "^-A cali-pi
 You'll find a rule matching the **source IPs of Pods labelled `app=web-a`** through an **ipset** (`cali40s:…`). Look inside it:
 
 ```bash
+NODEPOD=$(kubectl get pod -n calico-system -l k8s-app=calico-node \
+  --field-selector spec.nodeName=calico-lab-worker -o name)
 kubectl exec -n calico-system $NODEPOD -c calico-node -- sh -c 'ipset list | grep -A8 "^Name: cali40s" | head -20'    # calico-node is hostNetwork: same kernel ipsets as the node
 ```
 
@@ -607,7 +616,8 @@ Both are production-grade. Having taken both apart, you can now run, compare and
 
 ```bash
 kind delete cluster --name calico-lab
-kubectl config use-context kind-k8s-networking     # back to the Cilium cluster (if it still exists)
+kubectl config use-context kind-k8s-networking 2>/dev/null \
+  || echo "No Cilium cluster any more: rebuild it with ./scripts/setup-cluster.sh"   # back to the Cilium cluster
 ```
 
 ---

@@ -7,8 +7,8 @@ Labs 1-4 in ONE eBPF program and ONE live screen:
   🔁 retransmit       (someone isn't answering)
   🗑️ packet dropped   (and the kernel's reason)
 
-    sudo python3 05_xray.py            # until Ctrl-C
-    sudo python3 05_xray.py 60         # for 60 seconds
+    python3 05_xray.py            # until Ctrl-C
+    python3 05_xray.py 60         # for 60 seconds
 """
 import sys
 import time

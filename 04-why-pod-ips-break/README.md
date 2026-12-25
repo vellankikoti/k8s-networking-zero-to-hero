@@ -68,6 +68,7 @@ kubectl rollout status deploy/pizza-shop
 
 Open a **second terminal** and keep it open for the whole module. It's your "order screen":
 
+<!-- test: timeout 20 -->
 ```bash
 kubectl logs -f deploy/pizza-shop
 ```
@@ -103,9 +104,11 @@ The Deployment **immediately creates a replacement**. Look at its IP. Now look a
 **The kitchen is running and healthy — and the shop is completely down.** It will stay down forever, because the shop is still calling the old number:
 
 ```bash
-echo "Shop calls:      $KITCHEN_IP"
-echo "Kitchen now at:  $(kubectl get pod -l app=kitchen -o jsonpath='{.items[0].status.podIP}')"
+echo "Shop calls:      $(kubectl get deploy pizza-shop -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="KITCHEN_URL")].value}')"
+echo "Kitchen now at:  http://$(kubectl get pod -l app=kitchen -o jsonpath='{.items[0].status.podIP}')"
 ```
+
+(The first line reads the address straight from the pizza-shop's own configuration: that's the number it keeps dialing.)
 
 ### 🤔 Why does a new Pod get a new IP?
 
@@ -150,6 +153,7 @@ Broken again. **Every single deployment** of the kitchen team breaks the pizza s
 
 Black Friday! The kitchen team scales to 3 cooks:
 
+<!-- test: timeout 120 -->
 ```bash
 kubectl scale deploy/kitchen --replicas=3
 kubectl rollout status deploy/kitchen
@@ -173,6 +177,9 @@ kubectl logs -f deploy/pizza-shop
 Now kill **only that one** cook:
 
 ```bash
+# the cook the shop is hard-wired to: read it from the shop's own config
+KITCHEN_IP=$(kubectl get deploy pizza-shop -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="KITCHEN_URL")].value}' | sed 's#http://##')
+echo "The shop calls $KITCHEN_IP. Deleting that cook..."
 kubectl delete pod -l app=kitchen --field-selector status.podIP=$KITCHEN_IP
 ```
 

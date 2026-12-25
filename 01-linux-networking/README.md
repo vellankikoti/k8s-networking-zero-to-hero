@@ -51,6 +51,7 @@ And two more:
 
 ## Part 2 — Open your Linux lab
 
+<!-- test: instead docker rm -f netlab >/dev/null 2>&1; docker run -d --rm --privileged --name netlab nicolaka/netshoot sleep infinity -->
 ```bash
 docker run --rm -it --privileged --name netlab nicolaka/netshoot bash
 ```
@@ -59,6 +60,7 @@ docker run --rm -it --privileged --name netlab nicolaka/netshoot bash
 
 Look around first:
 
+<!-- test: container netlab -->
 ```bash
 ip -br addr          # brief list of interfaces and their IPs
 ip route             # the routing table (the signposts)
@@ -86,6 +88,7 @@ A **network namespace** is a completely separate copy of the networking stack: i
 
 > 🍕 **A Pod is literally this:** one network namespace that all its containers share.
 
+<!-- test: container netlab -->
 ```bash
 ip netns add pizza-a
 ip netns add pizza-b
@@ -94,6 +97,7 @@ ip netns list
 
 Look inside one:
 
+<!-- test: container netlab -->
 ```bash
 ip netns exec pizza-a ip -br addr
 ```
@@ -104,6 +108,8 @@ lo  DOWN
 
 A brand-new namespace has only `lo`, and even that is **DOWN**. Total isolation: no cables, no IP, no routes. Try to ping anything:
 
+<!-- test: container netlab -->
+<!-- test: fails -->
 ```bash
 ip netns exec pizza-a ping -c1 8.8.8.8
 ```
@@ -118,6 +124,7 @@ ping: connect: Network unreachable
 
 A **veth pair** is a virtual Ethernet cable with two ends. Whatever goes in one end comes out the other. We create the cable, then push each end into a different apartment.
 
+<!-- test: container netlab -->
 ```bash
 # 1. Create a cable with two ends: veth-a and veth-b
 ip link add veth-a type veth peer name veth-b
@@ -139,6 +146,7 @@ ip netns exec pizza-b ip link set lo up
 
 Ping across the cable:
 
+<!-- test: container netlab -->
 ```bash
 ip netns exec pizza-a ping -c2 10.10.0.20
 ```
@@ -150,6 +158,7 @@ ip netns exec pizza-a ping -c2 10.10.0.20
 
 🎉 Two isolated apartments are talking. Now look at the **ARP table** in `pizza-a`:
 
+<!-- test: container netlab -->
 ```bash
 ip netns exec pizza-a ip neigh
 ip netns exec pizza-b ip link show veth-b
@@ -164,6 +173,7 @@ Before the first ping, `pizza-a` shouted *"who has 10.10.0.20?"* (ARP). `pizza-b
 
 ### Run a real web server inside an apartment
 
+<!-- test: container netlab -->
 ```bash
 ip netns exec pizza-b sh -c 'echo "hello from pizza-b" > /tmp/index.html; cd /tmp; python3 -m http.server 8080 >/dev/null 2>&1 &'
 sleep 2
@@ -182,12 +192,14 @@ A direct cable connects only **two** namespaces. Real nodes run dozens of Pods. 
 
 Let's rebuild properly. Delete the old cable first (deleting one end deletes both):
 
+<!-- test: container netlab -->
 ```bash
 ip netns exec pizza-a ip link del veth-a
 ```
 
 Now build it with a bridge called `br0`:
 
+<!-- test: container netlab -->
 ```bash
 # The switch
 ip link add br0 type bridge
@@ -224,6 +236,7 @@ veth-b-br@if7: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 master br0 state forwa
 
 Can `pizza-a` reach the internet? Not yet: it has no **default route**.
 
+<!-- test: container netlab -->
 ```bash
 ip netns exec pizza-a ip route
 ```
@@ -234,6 +247,7 @@ ip netns exec pizza-a ip route
 
 Only one signpost: "my own street". Give the bridge an IP so it can be the **gateway** (post office), and add a default route:
 
+<!-- test: container netlab -->
 ```bash
 ip addr add 10.10.0.1/24 dev br0
 ip netns exec pizza-a ip route add default via 10.10.0.1
@@ -243,6 +257,7 @@ ip netns exec pizza-a ping -c1 10.10.0.1           # the gateway answers
 
 To reach the internet, two more things are needed:
 
+<!-- test: container netlab -->
 ```bash
 # 1. Let this machine forward packets between interfaces (act as a router)
 sysctl -w net.ipv4.ip_forward=1
@@ -259,6 +274,7 @@ ip netns exec pizza-a curl -sI https://example.com | head -1   # needs internet
 
 Leave the lab when you're done (everything is deleted):
 
+<!-- test: instead docker rm -f netlab -->
 ```bash
 exit
 ```

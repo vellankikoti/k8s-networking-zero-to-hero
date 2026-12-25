@@ -113,9 +113,11 @@ We'll use a privileged Pod on the `worker` node (next to `pod-a` and `pod-b`). I
 ```bash
 kubectl apply -f 07-ebpf-mastery/labs/ebpf-lab.yaml
 kubectl -n kube-system wait --for=condition=Ready pod/ebpf-lab
-alias lab='kubectl -n kube-system exec -i ebpf-lab --'
-lab bpftool version
+LAB="kubectl -n kube-system exec -i ebpf-lab --"
+$LAB bpftool version
 ```
+
+> 💡 `$LAB` is just a shortcut: a variable holding the long `kubectl ... exec` command, so `$LAB bpftool ...` runs `bpftool` inside the workbench Pod. Later blocks set it again on their first line, so each one works even in a new terminal.
 
 ```text
 bpftool v7.7.0
@@ -133,7 +135,8 @@ You also need `pod-a` and `pod-b` from Module 02 and the Hubble port-forward.
 ### How many programs are running?
 
 ```bash
-lab sh -c 'bpftool prog show | grep -oE "^[0-9]+: [a-z_]+" | awk "{print \$2}" | sort | uniq -c'
+LAB="kubectl -n kube-system exec -i ebpf-lab --"
+$LAB sh -c 'bpftool prog show | grep -oE "^[0-9]+: [a-z_]+" | awk "{print \$2}" | sort | uniq -c'
 ```
 
 ```text
@@ -151,10 +154,11 @@ Hundreds of `sched_cls` programs: these are **TC programs**, one set per Pod int
 Find `pod-a`'s host-side `lxc` interface (the "follow the cable" trick from Module 02):
 
 ```bash
+LAB="kubectl -n kube-system exec -i ebpf-lab --"
 IDX=$(kubectl exec pod-a -- cat /sys/class/net/eth0/iflink)
-LXC=$(lab ip -o link | awk -F': ' -v i=$IDX '$1==i{print $2}' | cut -d@ -f1)
+LXC=$($LAB ip -o link | awk -F': ' -v i=$IDX '$1==i{print $2}' | cut -d@ -f1)
 echo $LXC
-lab bpftool net show dev $LXC
+$LAB bpftool net show dev $LXC
 ```
 
 ```text
@@ -170,7 +174,8 @@ lxcb33bcef9156f(75) tcx/ingress cil_from_container prog_id 2452 link_id 74
 And on the node's real network card:
 
 ```bash
-lab bpftool net show dev eth0
+LAB="kubectl -n kube-system exec -i ebpf-lab --"
+$LAB bpftool net show dev eth0
 ```
 
 ```text
@@ -217,9 +222,14 @@ cilium_policy_v3_00158     13            0            true
 See the **Service translation** from Module 05 recorded in the conntrack map:
 
 ```bash
+CILIUM_WORKER=$(kubectl -n kube-system get pod -l k8s-app=cilium \
+  --field-selector spec.nodeName=k8s-networking-worker -o name)
+POD_A=$(kubectl get pod pod-a -o jsonpath='{.status.podIP}')
+SVC_IP=$(kubectl get svc kitchen -o jsonpath='{.spec.clusterIP}')
 kubectl exec pod-a -- curl -s -o /dev/null kitchen
+# pod-a's connections to the kitchen Service, as Cilium remembers them
 kubectl -n kube-system exec $CILIUM_WORKER -c cilium-agent -- \
-  cilium-dbg bpf ct list global | grep "$(kubectl get svc kitchen -o jsonpath='{.spec.clusterIP}')" | head -2
+  cilium-dbg bpf ct list global | grep "SVC $POD_A:.* -> $SVC_IP:80" | head -2
 ```
 
 ```text
@@ -233,8 +243,12 @@ That line says: "pod-a's connection to the kitchen Service (ID 52) was sent to b
 The eBPF programs send events to user space through a ring buffer. Watch them raw (Hubble is the pretty version of this):
 
 ```bash
+CILIUM_WORKER=$(kubectl -n kube-system get pod -l k8s-app=cilium \
+  --field-selector spec.nodeName=k8s-networking-worker -o name)
 kubectl -n kube-system exec $CILIUM_WORKER -c cilium-agent -- cilium-dbg monitor --type trace &
+sleep 2                                     # let the monitor connect first
 kubectl exec pod-a -- curl -s -o /dev/null kitchen
+sleep 2                                     # let the events arrive
 kill %1
 ```
 
@@ -264,9 +278,10 @@ if (drop_ping && *drop_ping == 1 && proto == 1)
 ### Step 1 — Copy and compile
 
 ```bash
-lab sh -c 'cat > /tmp/xdp_lab.c' < 07-ebpf-mastery/labs/xdp_lab.c
-lab sh -c 'cat > /tmp/xdp_bad.c' < 07-ebpf-mastery/labs/xdp_bad.c
-lab sh -c 'cd /tmp && clang -O2 -g -target bpf -c xdp_lab.c -o xdp_lab.o && clang -O2 -g -target bpf -c xdp_bad.c -o xdp_bad.o && ls -l *.o'
+LAB="kubectl -n kube-system exec -i ebpf-lab --"
+$LAB sh -c 'cat > /tmp/xdp_lab.c' < 07-ebpf-mastery/labs/xdp_lab.c
+$LAB sh -c 'cat > /tmp/xdp_bad.c' < 07-ebpf-mastery/labs/xdp_bad.c
+$LAB sh -c 'cd /tmp && clang -O2 -g -target bpf -c xdp_lab.c -o xdp_lab.o && clang -O2 -g -target bpf -c xdp_bad.c -o xdp_bad.o && ls -l *.o'
 ```
 
 ```text
@@ -278,8 +293,10 @@ lab sh -c 'cd /tmp && clang -O2 -g -target bpf -c xdp_lab.c -o xdp_lab.o && clan
 
 [`labs/xdp_bad.c`](./labs/xdp_bad.c) reads the IP protocol byte **without** checking that the packet is long enough. It compiles fine. Now try to load it:
 
+<!-- test: fails -->
 ```bash
-lab bpftool prog load /tmp/xdp_bad.o /sys/fs/bpf/xdp_bad type xdp
+LAB="kubectl -n kube-system exec -i ebpf-lab --"
+$LAB bpftool prog load /tmp/xdp_bad.o /sys/fs/bpf/xdp_bad type xdp
 ```
 
 ```text
@@ -296,9 +313,10 @@ The kernel refused: "you read byte 23 but never proved the packet has 23 bytes".
 ### Step 3 — Load the good program
 
 ```bash
-lab bpftool prog load /tmp/xdp_lab.o /sys/fs/bpf/xdp_lab type xdp pinmaps /sys/fs/bpf/xdp_lab_maps
-lab bpftool prog show pinned /sys/fs/bpf/xdp_lab
-lab ls /sys/fs/bpf/xdp_lab_maps
+LAB="kubectl -n kube-system exec -i ebpf-lab --"
+$LAB bpftool prog load /tmp/xdp_lab.o /sys/fs/bpf/xdp_lab type xdp pinmaps /sys/fs/bpf/xdp_lab_maps
+$LAB bpftool prog show pinned /sys/fs/bpf/xdp_lab
+$LAB ls /sys/fs/bpf/xdp_lab_maps
 ```
 
 ```text
@@ -314,10 +332,11 @@ xdp_config
 ### Step 4 — Attach it to pod-a's cable
 
 ```bash
+LAB="kubectl -n kube-system exec -i ebpf-lab --"
 IDX=$(kubectl exec pod-a -- cat /sys/class/net/eth0/iflink)
-LXC=$(lab ip -o link | awk -F': ' -v i=$IDX '$1==i{print $2}' | cut -d@ -f1)
-lab bpftool net attach xdpgeneric pinned /sys/fs/bpf/xdp_lab dev $LXC
-lab bpftool net show dev $LXC
+LXC=$($LAB ip -o link | awk -F': ' -v i=$IDX '$1==i{print $2}' | cut -d@ -f1)
+$LAB bpftool net attach xdpgeneric pinned /sys/fs/bpf/xdp_lab dev $LXC
+$LAB bpftool net show dev $LXC
 ```
 
 ```text
@@ -333,9 +352,10 @@ Your program now runs **before** Cilium's, on every packet `pod-a` sends. (`xdpg
 ### Step 5 — Ping works, and gets counted
 
 ```bash
+LAB="kubectl -n kube-system exec -i ebpf-lab --"
 POD_B=$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')
 kubectl exec pod-a -- ping -c3 -W1 $POD_B
-lab bpftool map lookup pinned /sys/fs/bpf/xdp_lab_maps/proto_count key 1 0 0 0
+$LAB bpftool map lookup pinned /sys/fs/bpf/xdp_lab_maps/proto_count key 1 0 0 0
 ```
 
 ```text
@@ -350,11 +370,14 @@ lab bpftool map lookup pinned /sys/fs/bpf/xdp_lab_maps/proto_count key 1 0 0 0
 
 ### Step 6 — Flip the switch: drop ping, from user space, live
 
+<!-- test: fails -->
 ```bash
-lab bpftool map update pinned /sys/fs/bpf/xdp_lab_maps/xdp_config key 0 0 0 0 value 1 0 0 0
+LAB="kubectl -n kube-system exec -i ebpf-lab --"
+POD_B=$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')
+$LAB bpftool map update pinned /sys/fs/bpf/xdp_lab_maps/xdp_config key 0 0 0 0 value 1 0 0 0
 kubectl exec pod-a -- ping -c3 -W1 $POD_B
 kubectl exec pod-a -- curl -s -o /dev/null -w "%{http_code}\n" $POD_B
-lab bpftool map lookup pinned /sys/fs/bpf/xdp_lab_maps/proto_count key 1 0 0 0
+$LAB bpftool map lookup pinned /sys/fs/bpf/xdp_lab_maps/proto_count key 1 0 0 0
 ```
 
 ```text
@@ -373,9 +396,13 @@ Check the TCP counter too (`key 6 0 0 0`) and UDP (`key 17 0 0 0` — DNS querie
 ### Step 7 — Clean up
 
 ```bash
-lab bpftool map update pinned /sys/fs/bpf/xdp_lab_maps/xdp_config key 0 0 0 0 value 0 0 0 0
-lab bpftool net detach xdpgeneric dev $LXC
-lab rm -rf /sys/fs/bpf/xdp_lab /sys/fs/bpf/xdp_lab_maps
+LAB="kubectl -n kube-system exec -i ebpf-lab --"
+IDX=$(kubectl exec pod-a -- cat /sys/class/net/eth0/iflink)
+LXC=$($LAB ip -o link | awk -F': ' -v i=$IDX '$1==i{print $2}' | cut -d@ -f1)
+POD_B=$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')
+$LAB bpftool map update pinned /sys/fs/bpf/xdp_lab_maps/xdp_config key 0 0 0 0 value 0 0 0 0
+$LAB bpftool net detach xdpgeneric dev $LXC
+$LAB rm -rf /sys/fs/bpf/xdp_lab /sys/fs/bpf/xdp_lab_maps
 kubectl exec pod-a -- ping -c2 -W1 $POD_B
 ```
 
@@ -390,7 +417,7 @@ kubectl exec pod-a -- ping -c2 -W1 $POD_B
 ```bash
 kubectl apply -f 07-ebpf-mastery/labs/bpftrace.yaml
 kubectl -n kube-system wait --for=condition=Ready pod/bpftrace
-alias bt='kubectl -n kube-system exec -i bpftrace --'
+BT="kubectl -n kube-system exec -i bpftrace --"
 ```
 
 > bpftrace may print a warning about `RLIMIT_MEMLOCK`. It's harmless.
@@ -398,7 +425,8 @@ alias bt='kubectl -n kube-system exec -i bpftrace --'
 ### One-liner 1 — Who is opening network connections?
 
 ```bash
-bt bpftrace -e 'tracepoint:syscalls:sys_enter_connect { @[comm] = count(); } interval:s:10 { exit(); }' &
+BT="kubectl -n kube-system exec -i bpftrace --"
+$BT bpftrace -e 'tracepoint:syscalls:sys_enter_connect { @[comm] = count(); } interval:s:10 { exit(); }' &
 kubectl exec pod-a -- curl -s -o /dev/null kitchen
 wait
 ```
@@ -419,15 +447,17 @@ Every process on the kernel that called `connect()` in 10 seconds, counted **in 
 
 [`labs/tcp-watch.bt`](./labs/tcp-watch.bt) hooks the stable tracepoint `sock:inet_sock_set_state`, which fires on every TCP state change:
 
+<!-- test: timeout 20 -->
 ```bash
-bt sh -c 'cat > /tmp/tcp-watch.bt' < 07-ebpf-mastery/labs/tcp-watch.bt
-bt bpftrace /tmp/tcp-watch.bt
+BT="kubectl -n kube-system exec -i bpftrace --"
+$BT sh -c 'cat > /tmp/tcp-watch.bt' < 07-ebpf-mastery/labs/tcp-watch.bt
+$BT bpftrace /tmp/tcp-watch.bt
 ```
 
 In another terminal:
 
 ```bash
-kubectl exec pod-a -- curl -s -o /dev/null http://$(kubectl get pod pod-c -o jsonpath='{.status.podIP}')
+kubectl exec pod-a -- curl -s -o /dev/null -w "%{http_code}\n" http://$(kubectl get pod pod-c -o jsonpath='{.status.podIP}')
 ```
 
 ```text
@@ -440,7 +470,8 @@ You see the client side (`curl` in pod-a) **and** the server side (nginx in pod-
 ### One-liner 3 — Why are packets being dropped?
 
 ```bash
-bt bpftrace -e 'tracepoint:skb:kfree_skb { @drop_reason[args->reason] = count(); } interval:s:10 { exit(); }'
+BT="kubectl -n kube-system exec -i bpftrace --"
+$BT bpftrace -e 'tracepoint:skb:kfree_skb { @drop_reason[args->reason] = count(); } interval:s:10 { exit(); }'
 ```
 
 The kernel records a **reason code** for every dropped packet (`enum skb_drop_reason`: e.g. `NO_SOCKET`, `NETFILTER_DROP`, `TCP_INVALID_SEQUENCE`). Map numbers to names with `grep -n` in your kernel's `include/net/dropreason-core.h`. Newer bpftrace versions print the names for you.
@@ -449,16 +480,17 @@ The kernel records a **reason code** for every dropped packet (`enum skb_drop_re
 
 ```bash
 # Bytes sent per process
-bt bpftrace -e 'tracepoint:net:net_dev_queue { @bytes[comm] = sum(args->len); } interval:s:10 { exit(); }'
+BT="kubectl -n kube-system exec -i bpftrace --"
+$BT bpftrace -e 'tracepoint:net:net_dev_queue { @bytes[comm] = sum(args->len); } interval:s:10 { exit(); }'
 
 # New processes started anywhere (great for "what is this container doing?")
-bt bpftrace -e 'tracepoint:sched:sched_process_exec { printf("%s -> %s\n", comm, str(args->filename)); }'
+$BT bpftrace -e 'tracepoint:sched:sched_process_exec { printf("%s -> %s\n", comm, str(args->filename)); } interval:s:10 { exit(); }'
 
 # DNS-style UDP sends by process
-bt bpftrace -e 'tracepoint:syscalls:sys_enter_sendto { @[comm] = count(); } interval:s:5 { exit(); }'
+$BT bpftrace -e 'tracepoint:syscalls:sys_enter_sendto { @[comm] = count(); } interval:s:5 { exit(); }'
 
 # List every tracepoint about TCP
-bt bpftrace -l 'tracepoint:tcp:*'
+$BT bpftrace -l 'tracepoint:tcp:*'
 ```
 
 > **Tracepoints vs kprobes:** tracepoints are stable, documented hooks. **kprobes** can attach to almost **any** kernel function (e.g. `kprobe:tcp_connect`), more powerful but they can change between kernel versions. Some locked-down kernels (and some cloud sandboxes) disable kprobes; tracepoints usually still work.
@@ -506,6 +538,7 @@ The event stream now shows `🔌 connect default/pod-a /usr/bin/curl tcp 10.244.
 [`labs/tetragon-kill-bad-connect.yaml`](./labs/tetragon-kill-bad-connect.yaml): if **any process** in a Pod labeled `app=pod-a` calls `tcp_connect` to **port 4444**, send it `SIGKILL`.
 
 ```bash
+POD_B=$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')
 kubectl apply -f 07-ebpf-mastery/labs/tetragon-kill-bad-connect.yaml
 kubectl exec pod-a -- curl -s --max-time 3 http://$POD_B:4444; echo "exit code: $?"
 ```

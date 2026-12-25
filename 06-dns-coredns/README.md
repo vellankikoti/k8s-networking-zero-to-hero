@@ -43,7 +43,7 @@ You need `pod-a` (Module 02) and the `kitchen` Deployment (3 replicas) + Service
 
 ```bash
 kubectl get pod pod-a
-kubectl get deploy kitchen svc kitchen
+kubectl get deploy/kitchen svc/kitchen
 ```
 
 ---
@@ -137,6 +137,7 @@ Let's watch the receptionist work. Turn on DNS visibility (a Cilium policy that 
 ```bash
 kubectl apply -f 06-dns-coredns/manifests/dns-visibility.yaml
 cilium hubble port-forward &     # if not already running
+sleep 3                           # give the port-forward a moment to start listening
 ```
 
 Now look up an external name:
@@ -312,7 +313,8 @@ Format: `priority weight port target`. Each oven gets 33 % weight, on port 80.
 Reverse lookup works too:
 
 ```bash
-kubectl exec pod-a -- dig +short -x 10.96.143.30
+SVC_IP=$(kubectl get svc kitchen -o jsonpath='{.spec.clusterIP}')   # the kitchen Service's ClusterIP
+kubectl exec pod-a -- dig +short -x $SVC_IP
 ```
 
 ```text

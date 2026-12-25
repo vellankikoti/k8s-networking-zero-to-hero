@@ -62,8 +62,9 @@ tracepoint:sock:inet_sock_set_state          ← 1. PROBE: where in the kernel t
 | **Action** | `printf`, `@map[key] = count()`, `nsecs` | `printf` for events, maps for counting and for remembering state between events. |
 | **User space** | `ebpf_py.events()` → Python dicts | Python adds meaning: names, Pod/Service classification, statistics. |
 
-See all the arguments a tracepoint gives you:
+Once bpftrace is installed (Part 1, next), this shows all the arguments a tracepoint gives you:
 
+<!-- test: skip bpftrace is installed in Part 1; the same command runs there -->
 ```bash
 sudo bpftrace -lv tracepoint:sock:inet_sock_set_state
 ```
@@ -95,6 +96,7 @@ Pick **one** option.
 ```bash
 sudo apt-get install -y bpftrace python3      # Ubuntu/Debian; Fedora: sudo dnf install bpftrace
 sudo bpftrace -e 'BEGIN { printf("eBPF works!\n"); exit(); }'
+sudo bpftrace -lv tracepoint:sock:inet_sock_set_state    # the arguments from Part 0
 ```
 
 > 🧠 **kind fact:** kind nodes are containers on **your laptop's kernel**. With Option A your scripts see your own processes **and** every Pod in the cluster. That's one kernel, seen from the top.
@@ -110,7 +112,9 @@ export ON_NODE="kubectl -n kube-system exec -i ebpf-py --"
 $ON_NODE bpftrace -e 'BEGIN { printf("eBPF works!\n"); exit(); }'
 ```
 
-With `ON_NODE` set, every lab sends its eBPF program to the node instead of running it locally. Lab commands below use `sudo python3`; with Option B you don't need `sudo`.
+With `ON_NODE` set, every lab sends its eBPF program to the node instead of running it locally.
+
+> 🔑 **No `sudo` needed in front of the labs.** Loading eBPF needs root. With Option A, the labs start `bpftrace` with `sudo` by themselves (you may be asked for your password once); with Option B the node Pod is already privileged. So every lab command is a plain `python3 ...`, whichever option you picked.
 
 > 💡 You may see `couldn't set RLIMIT_MEMLOCK`. It's a harmless warning on modern kernels.
 
@@ -132,6 +136,14 @@ Every "sandbox" output below was **captured for real** this way, on Ubuntu 24.04
 
 > All commands in the labs run from `15-ebpf-python/labs`.
 
+Start Hubble's connection (it lets the `hubble` command see flows; harmless if it's already running from an earlier module):
+
+```bash
+cilium hubble port-forward &      # Hubble Relay on localhost:4245
+sleep 3                           # give it a moment to start listening
+hubble status
+```
+
 ---
 
 ## Lab 1 — The Snitch 🕵️: who connects where?
@@ -146,8 +158,9 @@ Open [`labs/01_who_connects.py`](./labs/01_who_connects.py): ~40 lines. The eBPF
 
 **Sandbox run:**
 
+<!-- test: cwd 15-ebpf-python/labs -->
 ```bash
-sudo python3 01_who_connects.py 10 &
+python3 01_who_connects.py 10 &
 sleep 2
 curl -s -o /dev/null 10.244.9.10                                  # host -> "pod"
 curl -s -o /dev/null http://127.0.0.1:8088                        # host -> loopback
@@ -166,8 +179,9 @@ Even the connection made **inside another network namespace** shows up: eBPF see
 
 **Cluster experiment: the vanishing Service IP.** Predict before you run: Module 14 Part 8 said that Cilium's socket load balancer rewrites Service IPs inside `connect()` **in the host namespace only**. So what will the Snitch show for these two calls?
 
+<!-- test: cwd 15-ebpf-python/labs -->
 ```bash
-python3 01_who_connects.py 20 &          # (sudo for Option A)
+python3 01_who_connects.py 20 &
 sleep 3
 SVC=$(kubectl get svc kitchen -o jsonpath='{.spec.clusterIP}')     # the Service from Module 05
 kubectl exec pod-a -- curl -s -o /dev/null $SVC                    # from a Pod
@@ -206,8 +220,9 @@ delete(@start[args->skaddr]);                       ← always clean up maps!
 
 **Sandbox run:**
 
+<!-- test: cwd 15-ebpf-python/labs -->
 ```bash
-sudo python3 02_handshake_timer.py 8 &
+python3 02_handshake_timer.py 8 &
 sleep 2
 for i in 1 2 3; do curl -s -o /dev/null 10.244.9.10; curl -s -o /dev/null 127.0.0.1:8088; done
 curl -s -o /dev/null -m 3 https://pypi.org
@@ -225,6 +240,7 @@ DESTINATION            KIND      COUNT   MIN µs   AVG µs   MAX µs  AVG (log s
 
 **Cluster experiment: same node vs other node vs internet.**
 
+<!-- test: cwd 15-ebpf-python/labs -->
 ```bash
 POD_B=$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')
 POD_C=$(kubectl get pod pod-c -o jsonpath='{.status.podIP}')
@@ -257,8 +273,9 @@ Look at the ratios, not the exact numbers. Cross-node should cost more than same
 
 **Sandbox run:** port 81 drops silently, port 82 is closed.
 
+<!-- test: cwd 15-ebpf-python/labs -->
 ```bash
-sudo python3 03_retransmit_radar.py 8 &
+python3 03_retransmit_radar.py 8 &
 sleep 2
 curl -s -m 4 10.244.9.10:81 ; echo "curl exit $?"
 curl -s -m 2 10.244.9.10:82 ; echo "curl exit $?"
@@ -281,14 +298,16 @@ Port 81: three SYN retransmits (after ~1s, ~2s, ~4s… cut short by `-m 4`). Por
 
 **Cluster experiment: a NetworkPolicy looks exactly like a firewall.**
 
+<!-- test: cwd 15-ebpf-python/labs -->
 ```bash
-kubectl apply -f 14-cilium-deep-dive/manifests/allow-a-to-b.yaml     # only pod-a may reach pod-b
+POD_B=$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')
+kubectl apply -f ../../14-cilium-deep-dive/manifests/allow-a-to-b.yaml     # only pod-a may reach pod-b
 python3 03_retransmit_radar.py 20 &
 sleep 3
 kubectl exec pod-c -- curl -s -m 5 -o /dev/null $POD_B ; echo "pod-c exit=$?"    # denied
 kubectl exec pod-a -- curl -s -m 5 -o /dev/null $POD_B:8080 ; echo "pod-a exit=$?"  # allowed by policy? (port 8080!)
 wait
-kubectl delete -f 14-cilium-deep-dive/manifests/allow-a-to-b.yaml
+kubectl delete -f ../../14-cilium-deep-dive/manifests/allow-a-to-b.yaml
 ```
 
 Both hang with exit `28` and SYN retransmits. The second one is sneaky: nginx doesn't listen on 8080, so you'd expect *refused*. But the policy only allows **port 80**, so Cilium drops the SYN **before** it reaches `pod-b`'s kernel, and nobody ever sends a RST. **"Refused" proves the packet arrived. "Timeout" proves it didn't.**
@@ -305,8 +324,9 @@ Both hang with exit `28` and SYN retransmits. The second one is sneaky: nginx do
 
 Where do the reason **names** come from? The kernel publishes them in the tracepoint's own format file, and the script reads them from there, so they always match *your* kernel:
 
+<!-- test: cwd 15-ebpf-python/labs -->
 ```bash
-grep -o '{ [0-9]*, "[A-Z_]*" }' /sys/kernel/tracing/events/skb/kfree_skb/format | head -5
+sudo grep -o '{ [0-9]*, "[A-Z_]*" }' /sys/kernel/tracing/events/skb/kfree_skb/format | head -5    # this folder is root-only
 ```
 
 ```text
@@ -319,8 +339,9 @@ grep -o '{ [0-9]*, "[A-Z_]*" }' /sys/kernel/tracing/events/skb/kfree_skb/format 
 
 **Sandbox run:** a silently-dropped TCP port, a closed TCP port and a closed UDP port:
 
+<!-- test: cwd 15-ebpf-python/labs -->
 ```bash
-sudo python3 04_drop_detective.py 8 &
+python3 04_drop_detective.py 8 &
 sleep 2
 curl -s -m 2 10.244.9.10:81; curl -s -m 1 10.244.9.10:82
 for i in 1 2 3; do echo hi > /dev/udp/10.244.9.10/9999; done
@@ -350,14 +371,16 @@ Read it like a detective:
 
 **Cluster experiment: what does a Cilium policy drop look like to the kernel?**
 
+<!-- test: cwd 15-ebpf-python/labs -->
 ```bash
-kubectl apply -f 14-cilium-deep-dive/manifests/allow-a-to-b.yaml
+POD_B=$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')
+kubectl apply -f ../../14-cilium-deep-dive/manifests/allow-a-to-b.yaml
 python3 04_drop_detective.py 15 &
 sleep 3
 kubectl exec pod-c -- curl -s -m 4 -o /dev/null $POD_B
 wait
 hubble observe --verdict DROPPED --last 5      # Hubble's answer to the same question
-kubectl delete -f 14-cilium-deep-dive/manifests/allow-a-to-b.yaml
+kubectl delete -f ../../14-cilium-deep-dive/manifests/allow-a-to-b.yaml
 ```
 
 Write down the reason and function **your** kernel reports. On recent kernels it's typically a `TC_*` reason (dropped by a program on the traffic-control hook, which is where Cilium's eBPF sits); on older ones it may be hidden as `NOT_SPECIFIED`. Then compare with Hubble:
@@ -377,8 +400,9 @@ Real experts use both: the kernel view catches drops **outside** Cilium (iptable
 
 **Sandbox run:** one good request, one firewalled, one closed port, one UDP to nowhere:
 
+<!-- test: cwd 15-ebpf-python/labs -->
 ```bash
-sudo python3 05_xray.py 8 &
+python3 05_xray.py 8 &
 sleep 2
 curl -s -o /dev/null 10.244.9.10; curl -s -m 2 10.244.9.10:81; curl -s -m1 10.244.9.10:82
 echo x > /dev/udp/10.244.9.10/9999
@@ -443,10 +467,12 @@ You now know the pattern under all of them: **pick a hook, filter in the kernel,
 
 ## Clean up
 
+<!-- test: cwd 15-ebpf-python/labs -->
 ```bash
 sudo ./sandbox.sh down                                    # if you used the sandbox
-kubectl delete -f 15-ebpf-python/labs/bpftrace-pod.yaml   # if you used Option B
+kubectl delete -f bpftrace-pod.yaml --ignore-not-found    # if you used Option B
 unset ON_NODE
+cd ../..                                                  # back to the repository root
 ```
 
 ---

@@ -54,6 +54,7 @@ And Hubble's port-forward running in the background (it lets the `hubble` CLI ta
 
 ```bash
 cilium hubble port-forward &
+sleep 3                           # give the port-forward a moment to start listening
 hubble status
 ```
 
@@ -64,6 +65,7 @@ hubble status
 ![Pod to Pod on the same node](../docs/images/pod-to-pod-same-node.svg)
 
 ```bash
+POD_B=$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')
 kubectl exec pod-a -- ping -c3 $POD_B
 kubectl exec pod-a -- curl -s $POD_B | grep title
 ```
@@ -106,6 +108,7 @@ Each local Pod: its **IP**, **identity** (`sec_id`), the **interface index** to 
 ## Part 2 — Different node: pod-a → pod-c
 
 ```bash
+POD_C=$(kubectl get pod pod-c -o jsonpath='{.status.podIP}')
 kubectl exec pod-a -- ping -c3 $POD_C
 hubble observe --from-pod default/pod-a --to-pod default/pod-c --protocol icmp --last 4
 ```
@@ -127,6 +130,9 @@ Two events this time:
 Cilium keeps a cluster-wide address book in a BPF map called the **ipcache**: for every IP → its **identity** and **which node** (tunnel endpoint) it's on.
 
 ```bash
+CILIUM_WORKER=$(kubectl -n kube-system get pod -l k8s-app=cilium \
+  --field-selector spec.nodeName=k8s-networking-worker -o name)
+POD_C=$(kubectl get pod pod-c -o jsonpath='{.status.podIP}')
 kubectl -n kube-system exec $CILIUM_WORKER -c cilium-agent -- cilium-dbg bpf ipcache get $POD_C
 ```
 
@@ -137,6 +143,9 @@ kubectl -n kube-system exec $CILIUM_WORKER -c cilium-agent -- cilium-dbg bpf ipc
 Read it like this: *"`pod-c` has identity 4760 and lives behind node `172.18.0.2` (`worker2`), reachable through the tunnel."* Compare with a local Pod:
 
 ```bash
+CILIUM_WORKER=$(kubectl -n kube-system get pod -l k8s-app=cilium \
+  --field-selector spec.nodeName=k8s-networking-worker -o name)
+POD_B=$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')
 kubectl -n kube-system exec $CILIUM_WORKER -c cilium-agent -- cilium-dbg bpf ipcache get $POD_B
 ```
 
@@ -152,6 +161,7 @@ kubectl -n kube-system exec $CILIUM_WORKER -c cilium-agent -- cilium-dbg bpf ipc
 
 Let's `tcpdump` **on `worker2`'s network card** while `pod-a` talks to `pod-c`. Open a second terminal and start a capture in a debug Pod attached to the node's network:
 
+<!-- test: timeout 60 -->
 ```bash
 # Terminal 2: capture VXLAN traffic (UDP port 8472) on worker2's eth0
 kubectl debug node/k8s-networking-worker2 -it --profile=sysadmin --image=nicolaka/netshoot \
@@ -160,7 +170,8 @@ kubectl debug node/k8s-networking-worker2 -it --profile=sysadmin --image=nicolak
 
 ```bash
 # Terminal 1: make some traffic
-kubectl exec pod-a -- curl -s -o /dev/null $POD_C
+POD_C=$(kubectl get pod pod-c -o jsonpath='{.status.podIP}')
+kubectl exec pod-a -- curl -s -o /dev/null -w "%{http_code}\n" $POD_C      # 200
 ```
 
 Terminal 2 shows (each packet printed as **outer** header, then **inner** packet):
@@ -212,7 +223,9 @@ default via 10.244.2.181 dev eth0 mtu 1450
 
 Try it: the largest ping payload that fits in 1450 bytes is 1450 − 20 (IP) − 8 (ICMP) = **1422**:
 
+<!-- test: fails -->
 ```bash
+POD_C=$(kubectl get pod pod-c -o jsonpath='{.status.podIP}')
 kubectl exec pod-a -- ping -c1 -M do -s 1422 $POD_C   # works
 kubectl exec pod-a -- ping -c1 -M do -s 1423 $POD_C   # "ping: sendmsg: Message too large"
 ```
