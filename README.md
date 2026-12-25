@@ -39,7 +39,7 @@ By the end, you'll answer all of these **from experience**, not from memory.
 
 | # | Module | You will... | Time |
 |---|---|---|---|
-| ★ | [**The big picture**](./big-picture/README.md) | **Start here.** See the whole network once, live, in 7 stops: the machines, the cables, the packets, Services, DNS, policy and the front door, each in a real UI (Edgeshark, Hubble UI, termshark). Then every module is zooming into something you've already seen | 45 min |
+| ★ | [**The big picture**](./big-picture/README.md) | **Start here.** See the whole network once, live, in 7 stops: the machines, the cables, the packets, Services, DNS, policy and the front door, each one live in the network console. Then every module is zooming into something you've already seen | 45 min |
 | 00 | [**Build your lab**](./00-setup/README.md) | Create a 3-node **kind** cluster with **no CNI and no kube-proxy**, see why nodes are `NotReady`, install **Cilium** step by step | 30 min |
 | 01 | [**Linux networking by hand**](./01-linux-networking/README.md) | Build "Pod networking" yourself with namespaces, **veth** cables, a **bridge**, a gateway and **NAT** | 45 min |
 | 02 | [**Pod networking**](./02-pod-networking/README.md) | Create Pods, check their IPs, follow the cable from `eth0` to the node, meet the **pause** container, see what the **CNI** does | 45 min |
@@ -104,7 +104,7 @@ kubectl get nodes
 cilium status
 ```
 
-Then take [**the 45-minute big picture tour**](./big-picture/README.md): it starts the visual lab and walks you through the whole network, live.
+Then take [**the 45-minute big picture tour**](./big-picture/README.md): it opens the live network console and walks you through the whole network.
 
 > 💡 The script is a shortcut. **Module 00 walks you through the same steps by hand** and explains every flag. Do it right after the tour.
 
@@ -116,19 +116,24 @@ When you're done (or want to start over):
 
 ---
 
-## 👀 The visual lab: see the network, don't just read about it
+## 🎙️ The live network console: watch it, don't just read about it
 
 ```bash
-./scripts/visual-lab.sh up      # ADDRESS=0.0.0.0 in a browser lab
+./scripts/visual-lab.sh up      # then open http://localhost:8080 (ADDRESS=0.0.0.0 in a browser lab)
 ```
 
-| Window | Shows | Where |
-|---|---|---|
-| 🦈 [Edgeshark](https://github.com/siemens/edgeshark) | the **wiring**: every node, Pod, veth cable and bridge, live | <http://localhost:5001> |
-| 🛰️ Hubble UI | the **traffic**: who talks to whom, allowed or dropped | <http://localhost:12000> |
-| 🔬 termshark | the **packets**, Wireshark-style, inside any Pod | your terminal: `kubectl debug pod-b -it --profile=netadmin --image=nicolaka/netshoot --target=nginx -- termshark -i eth0` |
+Keep it open next to your terminal. Every command you run shows up as **one plain-English line per connection**: who called whom, on the same node or through the tunnel, the HTTP answer, the DNS question, or 🚫 blocked and why. Background chatter is folded so your own commands stand out.
 
-Keep it open while you work through the modules: whenever a page says "the packet goes from here to there", look at it. `./scripts/visual-lab.sh down` stops it.
+![The live network console](docs/images/live/console-story.png)
+
+| Part | Shows | Built on (all open source) |
+|---|---|---|
+| 🎙️ The story | each connection as a sentence | [Cilium Hubble](https://github.com/cilium/hubble) + [`visual-lab/narrator.py`](visual-lab/narrator.py) |
+| 🛰️ Traffic map tab | who talks to whom, red when dropped | Hubble UI |
+| 🦈 Wiring tab | every node, Pod and virtual cable | [Edgeshark](https://github.com/siemens/edgeshark) |
+| 🔬 termshark (terminal) | the packets, byte by byte, inside any Pod | [termshark](https://github.com/gcla/termshark) in `nicolaka/netshoot` |
+
+Every module has a **🎙️ Watch it live** box telling you what to look for. Prefer the terminal? `./scripts/watch-traffic.sh` prints the same story. `./scripts/visual-lab.sh down` stops it all.
 
 ---
 

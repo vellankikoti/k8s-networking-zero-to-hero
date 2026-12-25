@@ -44,6 +44,20 @@ All cooks at one station share **one phone line** (containers in a Pod share one
 
 ---
 
+## 🎙️ Watch it live
+
+Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
+
+- **🦈 Wiring tab:** each Pod's `eth0` wired to an `lxc…` cable end on its node (see [the big picture tour, stop 2](../big-picture/README.md#stop-2-a-pod-is-a-box-with-one-cable)).
+- **The story**, whenever you curl from `pod-a`: the *same* command says `🏠 same node (worker)` for `pod-b` and `🚇 across nodes (worker → worker2)` for `pod-c`. Real output:
+
+```text
+12:06:07  📦 pod-a ─▶ 📦 pod-b :80   🏠 same node (worker)  🔌 connecting
+12:06:08  📦 pod-a ─▶ 📦 pod-c :80   🚇 across nodes (worker → worker2)  🔌 connecting
+```
+
+---
+
 ## The Kubernetes network model (the 4 golden rules)
 
 Kubernetes doesn't implement networking itself. It sets **rules**, and every CNI (Cilium, Calico, Flannel, AWS VPC CNI…) must obey them:

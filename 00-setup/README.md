@@ -1033,6 +1033,27 @@ cilium connectivity test
 
 ---
 
+## Step 7 — Turn on the live network console 🎙️
+
+From now on you don't just read about traffic: you **watch** it. One command starts three open-source tools and one page that puts them together:
+
+```bash
+./scripts/visual-lab.sh up
+```
+
+Open **<http://localhost:8080>** and keep it open next to your terminal for the rest of the course (browser lab: `ADDRESS=0.0.0.0 ./scripts/visual-lab.sh up`, then open port 8080 in the lab's port menu, see [Opening a web UI](#opening-a-web-ui-from-killercoda-iximiuz-labs-or-a-remote-vm)).
+
+| Part of the page | Shows | Built on |
+|---|---|---|
+| 🎙️ **The story** | Every connection, one plain-English line: who called whom, same node or through the tunnel, the HTTP answer, the DNS question, or 🚫 blocked and why | [Cilium Hubble](https://github.com/cilium/hubble) + the course's narrator |
+| 🛰️ **Traffic map** tab | Boxes and arrows: who talks to whom, red when dropped | Hubble UI |
+| 🦈 **Wiring** tab | Every node, Pod and virtual cable, drawn | [Edgeshark](https://github.com/siemens/edgeshark) |
+
+It's quiet for now: no apps are running yet. Module 02 gives it its first story. Every module from here has a **🎙️ Watch it live** box telling you what to look for. Prefer a terminal? `./scripts/watch-traffic.sh` prints the same story.
+
+
+---
+
 ## Two ways to build it — pick one
 
 | | **A. Learn it (recommended first time)** | **B. Speed run** |

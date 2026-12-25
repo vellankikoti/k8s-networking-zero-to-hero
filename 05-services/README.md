@@ -45,6 +45,24 @@ Smart pizza chains don't give customers each cook's personal number. They publis
 
 ---
 
+## 🎙️ Watch it live
+
+Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
+
+- Every connection to a kitchen Pod says `(a Pod of Service 'kitchen')`. Watch the **Pod name change** from call to call: that's the Service load balancing. Four calls in a row, real output:
+
+```text
+12:14:11  📦 pod-a ⇄ 🍽️ kitchen-qq54k   💬 GET http://kitchen/ → ✅ 200 in 1 ms
+12:14:11  📦 pod-a ⇄ 🍽️ kitchen-qq54k   💬 GET http://kitchen/ → ✅ 200 in 2 ms
+12:14:11  📦 pod-a ⇄ 🍽️ kitchen-flgdx   💬 GET http://kitchen/ → ✅ 200 in 2 ms
+12:14:11  📦 pod-a ⇄ 🍽️ kitchen-flgdx   💬 GET http://kitchen/ → ✅ 200 in 1 ms
+```
+
+- Scale to 1 replica: every line names the **same** Pod. Delete it: a few lines later, a **new** name appears.
+- The shop calls the kitchen every second; the console folds that into one `🔁 … ×10 more` line every 10 seconds, so your own commands stay easy to spot.
+
+---
+
 ## Before you start
 
 You need the kitchen and pizza-shop from Module 04 (the shop is probably broken right now — perfect):

@@ -60,6 +60,15 @@ A mall has **one** main entrance with a **concierge** (the ingress). Customers w
 
 ---
 
+## 🎙️ Watch it live
+
+Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
+
+- Traffic from outside comes in through the gateway Pods in the `emissary` namespace; watch the console for the gateway calling the `menu` Pods when you curl the front door.
+- When a route sends a share of requests to v2 (canary), count the console lines for each version.
+
+---
+
 ## Before you start
 
 You need the cluster from Module 00 (with Cilium **LB IPAM** for the external IP) and **helm**.

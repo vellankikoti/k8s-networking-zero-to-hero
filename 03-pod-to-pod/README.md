@@ -35,6 +35,16 @@
 
 ---
 
+## 🎙️ Watch it live
+
+Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
+
+- Every `🚇 across nodes` line is a packet that went into the **VXLAN tunnel** you'll open up in this module; every `🏠 same node` line never left its node.
+- **🦈 Wiring tab:** each node has a `cilium_vxlan` interface: the tunnel's mouth.
+- For the packets themselves, this module's tcpdump steps show the envelope inside the envelope.
+
+---
+
 ## Before you start
 
 You need `pod-a`, `pod-b`, `pod-c` from Module 02:

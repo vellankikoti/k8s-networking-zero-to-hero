@@ -66,6 +66,22 @@ How Cilium enforces it: every Pod gets a **security identity** (a number derived
 
 ---
 
+## 🎙️ Watch it live
+
+Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
+
+This is the module where the console shines. Every packet a policy stops is a red line, with the reason:
+
+```text
+12:11:18  📦 pod-a ─▶ 📦 pod-b :80   🚫 BLOCKED by a network policy
+```
+
+- Apply the default-deny policy: the shop's `🔁 … ✅ 200` heartbeat turns into red `🚫 BLOCKED` lines.
+- Add each allow rule: watch exactly which arrows turn green again, and which stay red.
+- **🛰️ Traffic map tab:** the same drops as red lines on Hubble UI's map.
+
+---
+
 ## Before you start
 
 You need `pod-a`, `pod-c`, the `kitchen` (3 replicas) + Service, and `pizza-shop` → `http://kitchen`.

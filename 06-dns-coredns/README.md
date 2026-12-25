@@ -37,6 +37,22 @@ The receptionist is a bit literal-minded though. If you ask for "api.github.com"
 
 ---
 
+## 🎙️ Watch it live
+
+Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
+
+Once you apply `dns-visibility.yaml` (Part 3, the `ndots:5` trap), the console shows every DNS **question and answer**. The `ndots` trap from this module, live: one `nslookup nothere` makes the Pod try its whole search list before giving up:
+
+```text
+12:13:42  📦 pod-a asks 📒 "kitchen.default.svc.cluster.local"   → 10.96.49.50
+12:13:42  📦 pod-a asks 📒 "nothere.default.svc.cluster.local"   → NXDOMAIN: no such name
+12:13:42  📦 pod-a asks 📒 "nothere.svc.cluster.local"   → NXDOMAIN: no such name
+12:13:42  📦 pod-a asks 📒 "nothere.cluster.local"   → NXDOMAIN: no such name
+12:13:42  📦 pod-a asks 📒 "nothere"   → NXDOMAIN: no such name
+```
+
+---
+
 ## Before you start
 
 You need `pod-a` (Module 02) and the `kitchen` Deployment (3 replicas) + Service (Module 05).

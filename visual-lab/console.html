@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>🎙️ Live network console · Kubernetes Networking Zero to Hero</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#0f172a; --panel:#111827; --line:#1f2937; --text:#e5e7eb; --dim:#94a3b8;
+          --ok:#4ade80; --drop:#f87171; --dns:#67e8f9; --accent:#60a5fa; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--text);
+         display:flex; flex-direction:column; height:100vh; }
+  header { display:flex; align-items:center; gap:18px; padding:10px 18px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:18px; margin:0; font-weight:600; }
+  header .live { color:var(--ok); font-size:13px; }
+  header .live.off { color:var(--drop); }
+  nav { display:flex; gap:6px; margin-left:auto; }
+  nav button { background:transparent; color:var(--dim); border:1px solid var(--line); border-radius:8px;
+               padding:6px 12px; font-size:14px; cursor:pointer; }
+  nav button.on { color:var(--text); border-color:var(--accent); background:#1e293b; }
+  main { flex:1; display:flex; min-height:0; }
+  #story { flex:1; display:flex; flex-direction:column; min-width:0; }
+  #story.half { flex:0 0 46%; border-right:1px solid var(--line); }
+  #tools { flex:1; display:none; }
+  #tools iframe { border:0; width:100%; height:100%; background:#fff; }
+  .bar { display:flex; gap:10px; align-items:center; padding:8px 18px; border-bottom:1px solid var(--line); color:var(--dim); font-size:13px; }
+  .bar input { flex:1; background:var(--panel); border:1px solid var(--line); color:var(--text); border-radius:6px; padding:5px 9px; }
+  .bar button { background:var(--panel); color:var(--dim); border:1px solid var(--line); border-radius:6px; padding:4px 10px; cursor:pointer; }
+  #feed { flex:1; overflow-y:auto; padding:10px 18px; font:14px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  #feed div { white-space:pre-wrap; padding:2px 6px; border-radius:4px; animation:in .6s ease-out; }
+  #feed .drop { color:var(--drop); background:rgba(248,113,113,.08); font-weight:600; }
+  #feed .http { color:var(--ok); }
+  #feed .dns  { color:var(--dns); }
+  #feed .mark { color:var(--accent); border-top:1px dashed var(--line); margin-top:8px; padding-top:8px; }
+  @keyframes in { from { background:rgba(96,165,250,.35); } }
+  #empty { color:var(--dim); padding:30px 18px; font-family:system-ui; max-width:720px; }
+  #empty code { background:var(--panel); padding:2px 6px; border-radius:4px; color:var(--text); }
+  .legend { color:var(--dim); font-size:13px; padding:8px 18px; border-top:1px solid var(--line); }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎙️ Live network console</h1>
+  <span id="live" class="live">● listening</span>
+  <nav>
+    <button data-tab="story" class="on">🎙️ Story only</button>
+    <button data-tab="hubble">🛰️ + Traffic map (Hubble UI)</button>
+    <button data-tab="edgeshark">🦈 + Wiring (Edgeshark)</button>
+  </nav>
+</header>
+<main>
+  <section id="story">
+    <div class="bar">
+      <span>Show only lines with:</span><input id="filter" placeholder="e.g. kitchen, BLOCKED, pod-a">
+      <button id="markbtn" title="Draw a line, so you can tell what your next command caused">— mark —</button>
+      <button id="pausebtn">⏸ pause</button>
+      <button id="clearbtn">clear</button>
+    </div>
+    <div id="feed">
+      <div id="empty">
+        <p><b>Waiting for traffic.</b> Leave this page open and run any command from the course in your terminal, for example:</p>
+        <p><code>kubectl exec pod-a -- curl -s http://kitchen</code></p>
+        <p>Every connection it makes appears here as one line: who called whom, on the same node or through the tunnel, the HTTP answer, the DNS question, or <span style="color:var(--drop)">🚫 BLOCKED</span> and why.</p>
+      </div>
+    </div>
+    <div class="legend">📦 a Pod · 🍽️ a Pod behind a Service · 📒 CoreDNS, the phone book · 🏠 same node · 🚇 across nodes (VXLAN tunnel) · 🔌 new connection · 💬 HTTP · 🚫 dropped or blocked · 🌍 outside the cluster · 👻 an IP no Pod has (any more) · 🔁 the same thing repeating</div>
+  </section>
+  <section id="tools"><iframe id="frame" title="tool"></iframe></section>
+</main>
+<script>
+  const feed = document.getElementById('feed'), filter = document.getElementById('filter');
+  let paused = false, first = true;
+  const host = location.hostname;
+  const urls = { hubble: `http://${host}:12000/?namespace=default`, edgeshark: `http://${host}:5001/` };
+
+  function add(line, kind) {
+    if (first) { document.getElementById('empty').remove(); first = false; }
+    const d = document.createElement('div');
+    d.textContent = line; d.className = kind;
+    const f = filter.value.trim().toLowerCase();
+    if (f && !line.toLowerCase().includes(f)) d.style.display = 'none';
+    const atBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 60;
+    feed.appendChild(d);
+    while (feed.children.length > 1500) feed.removeChild(feed.firstChild);
+    if (atBottom) feed.scrollTop = feed.scrollHeight;
+  }
+
+  function connect() {
+    const es = new EventSource('/events');
+    const live = document.getElementById('live');
+    es.onopen = () => { live.textContent = '● listening'; live.className = 'live'; };
+    es.onmessage = e => { if (!paused) { const m = JSON.parse(e.data); add(m.line, m.kind); } };
+    es.onerror = () => { live.textContent = '● reconnecting…'; live.className = 'live off'; };
+  }
+  connect();
+
+  filter.oninput = () => {
+    const f = filter.value.trim().toLowerCase();
+    for (const d of feed.children) if (d.id !== 'empty')
+      d.style.display = (!f || d.textContent.toLowerCase().includes(f) || d.classList.contains('mark')) ? '' : 'none';
+  };
+  document.getElementById('markbtn').onclick = () =>
+    add('──── ' + new Date().toLocaleTimeString() + ' ──── your next command starts here', 'mark');
+  document.getElementById('pausebtn').onclick = e => { paused = !paused; e.target.textContent = paused ? '▶ resume' : '⏸ pause'; };
+  document.getElementById('clearbtn').onclick = () => { for (const d of [...feed.children]) if (d.id !== 'empty') d.remove(); };
+
+  for (const b of document.querySelectorAll('nav button')) b.onclick = () => {
+    document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
+    const tab = b.dataset.tab, tools = document.getElementById('tools'), story = document.getElementById('story');
+    if (tab === 'story') { tools.style.display = 'none'; story.classList.remove('half'); return; }
+    story.classList.add('half'); tools.style.display = 'block';
+    const fr = document.getElementById('frame'); if (fr.src !== urls[tab]) fr.src = urls[tab];
+  };
+</script>
+</body>
+</html>

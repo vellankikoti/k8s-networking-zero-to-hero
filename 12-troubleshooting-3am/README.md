@@ -56,6 +56,19 @@ Always use: `curl -sS -m 3 -o /dev/null -w "%{http_code}\n" URL; echo "exit=$?"`
 
 ---
 
+## 🎙️ Watch it live
+
+Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
+
+**At 3 AM, open the console first.** Every incident in this module leaves a trace there before you've typed a single debugging command:
+
+- `🚫 BLOCKED by a network policy`: a policy (Module 09).
+- `🚫 DROPPED: …` with another reason, or `👻 nobody at …`: a dead Pod IP or a broken route (Modules 04, 05).
+- `asks 📒 … → NXDOMAIN`: a DNS name that doesn't exist (Module 06).
+- **Nothing at all** when you curl: the request never left the Pod. Look at the Pod itself.
+
+---
+
 ## Before you start
 
 You need the cluster from Module 00 and the Hubble port-forward (`cilium hubble port-forward &`). Each incident lives in its own namespace.

@@ -61,6 +61,15 @@ The workers don't change at all. They still just "talk normally" — the bodygua
 
 ---
 
+## 🎙️ Watch it live
+
+Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
+
+- Keep the console open before and after you mesh the apps: the calls are the same, but with Linkerd each one now travels through a **proxy** next to each Pod. Watch how the ports and the HTTP lines change.
+- Linkerd's own dashboard (`linkerd viz`, later in this module) adds success rates and latency per route.
+
+---
+
 ## Before you start
 
 You need the cluster from Module 00. Recall one Cilium flag we set there: `socketLB.hostNamespaceOnly=true`. Cilium normally translates Service IPs at the socket level **inside Pods**, so the Pod would connect straight to a backend Pod IP. Linkerd's proxy needs to see the **Service** the app asked for (to apply routes, retries and per-request balancing), so we restrict Cilium's socket LB to the host. **If you use Cilium + Linkerd, set this flag.**

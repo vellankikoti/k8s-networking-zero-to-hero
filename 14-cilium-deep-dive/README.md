@@ -43,6 +43,14 @@ So what happens if the head chef walks out for five minutes? **The cooks keep co
 
 ---
 
+## 🎙️ Watch it live
+
+Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
+
+- Keep the console open through this module's Cilium experiments: when you change how Cilium works (the agent kill, VXLAN to native routing, WireGuard encryption), watch whether the shop's `🔁 … ✅ 200` heartbeat keeps going.
+
+---
+
 ## Before you start
 
 ```bash

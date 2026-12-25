@@ -45,6 +45,15 @@ Cilium is the airport's security company: it hands out hundreds of rulebooks to 
 
 ---
 
+## 🎙️ Watch it live
+
+Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
+
+- Everything the console shows comes from the eBPF programs you'll read in this module: Cilium's programs on each `lxc` cable report every packet to Hubble, and the narrator just tells it in words.
+- When you attach your own programs (Part 5 onward), compare: your bpftrace output and the console are looking at the **same** packets from two angles.
+
+---
+
 ## Part 1 — eBPF in 5 minutes of theory
 
 ### What is it?

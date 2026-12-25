@@ -35,6 +35,23 @@ That's exactly what happens when you hard-code a Pod IP.
 
 ---
 
+## 🎙️ Watch it live
+
+Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
+
+This module's whole lesson fits in four lines of the console. The shop calls the kitchen by its **Pod IP**; you delete that Pod; the shop keeps calling an address that nobody owns any more:
+
+```text
+12:12:27  📦 pizza-shop-jpfmg ⇄ 🍽️ kitchen-6rtfp   💬 GET http://10.244.1.65/ → ✅ 200 in 2 ms
+12:12:34  📦 pizza-shop-jpfmg ─▶ 👻 nobody at 10.244.1.65 (no Pod has this IP now) :80   🚫 DROPPED: stale or unroutable ip
+12:12:56  🔁 pizza-shop ─▶ 👻 nobody at 10.244.1.65 (no Pod has this IP now) :80  still 🚫 DROPPED: stale or unroutable ip  ×3 more in the last 10 s
+12:13:05  📦 pizza-shop-knrtc ⇄ 🍽️ kitchen-flgdx   💬 GET http://kitchen/ → ✅ 200 in 3 ms
+```
+
+The last line is the happy ending you'll build in Module 05: call the kitchen by **name**.
+
+---
+
 ## Meet the apps
 
 | App | Image | What it does |

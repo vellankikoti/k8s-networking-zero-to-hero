@@ -17,13 +17,17 @@ Every stop has the same four parts. Do them in order; each takes a minute or two
 | ⌨️ **Do it** | One or two commands | so your hands know it |
 | 🧠 **Remember** | One sentence | the thing to keep forever |
 
-Your three windows into the network (the **visual lab**):
+Your window into the network is **one page**, the live network console. It puts three open-source tools together:
 
-| Window | Shows | Like |
+| Part of the console | Shows | Like |
 |---|---|---|
-| 🦈 **Edgeshark** (browser) | the **wiring**: every node, Pod, cable and switch | an X-ray of the building |
-| 🛰️ **Hubble UI** (browser) | the **traffic**: who talks to whom, allowed or blocked | the security cameras |
-| 🔬 **termshark** (terminal) | the **packets**, byte by byte, inside one Pod | a stethoscope on one wire |
+| 🎙️ **The story** (main view) | every connection, one plain-English line: who → whom, same node or tunnel, the HTTP answer, DNS, 🚫 blocked and why | a sports commentator |
+| 🛰️ **Traffic map** tab (Hubble UI) | who talks to whom as boxes and arrows, red when dropped | the security cameras |
+| 🦈 **Wiring** tab (Edgeshark) | every node, Pod, cable and switch | an X-ray of the building |
+
+Plus 🔬 **termshark** in your terminal for the **packets** themselves, byte by byte: a stethoscope on one wire.
+
+![The live network console: every connection as one line, with the Hubble UI map beside it](../docs/images/live/console-with-map.png)
 
 ---
 
@@ -50,13 +54,21 @@ kubectl rollout status deploy/kitchen deploy/pizza-shop
 kubectl get pods -o wide
 ```
 
-Open your windows:
+Open your window:
 
 ```bash
 ./scripts/visual-lab.sh up
 ```
 
-Open **<http://localhost:5001>** (Edgeshark) and **<http://localhost:12000>** (Hubble UI) in your browser. In a browser lab (Killercoda, iximiuz Labs) run `ADDRESS=0.0.0.0 ./scripts/visual-lab.sh up` instead and open ports 5001 and 12000 in the lab's port menu.
+Check that it answers, then open **<http://localhost:8080>** and keep it open next to your terminal for the whole tour:
+
+```bash
+curl -s http://localhost:8080 | grep -o "Live network console"
+```
+
+ In a browser lab (Killercoda, iximiuz Labs) run `ADDRESS=0.0.0.0 ./scripts/visual-lab.sh up` instead and open port 8080 in the lab's port menu.
+
+You'll already see the story moving: the pizza-shop orders from the kitchen every second, folded into one `🔁 … ×10 more` line every 10 seconds. Press **— mark —** before any command below to see exactly what *that* command caused.
 
 ---
 
@@ -64,7 +76,7 @@ Open **<http://localhost:5001>** (Edgeshark) and **<http://localhost:12000>** (H
 
 🎬 **Watch:** [Where a Pod IP comes from](https://network.learnk8s.in/animations/#pod-ip)
 
-👀 **See it live:** in Edgeshark, click **refresh**, then scroll to the bottom. Your laptop has a bridge called `br-… (~kind)`, a virtual switch, with one cable to each of your 3 "machines":
+👀 **See it live:** in the console, open the **🦈 Wiring** tab, click Edgeshark's **refresh** button, then scroll to the bottom. Your laptop has a bridge called `br-… (~kind)`, a virtual switch, with one cable to each of your 3 "machines":
 
 ![Edgeshark: the host's kind bridge with one cable per node](../docs/images/live/edgeshark-host-bridge.png)
 
@@ -87,7 +99,7 @@ The three node names in `kubectl` are the three containers in `docker ps`. Each 
 
 🎬 **Watch:** [Pod to Pod on one node](https://network.learnk8s.in/animations/#same-node)
 
-👀 **See it live:** in Edgeshark, look at the `k8s-networking-worker` node. Every `lxc…` interface on the node is wired (green line) to one Pod's `eth0`: one end of the cable is inside the Pod, the other end is on the node. `cilium_host` is the node's "gateway", `cilium_vxlan` is the tunnel to the other nodes.
+👀 **See it live:** in the **🦈 Wiring** tab, look at the `k8s-networking-worker` node. Every `lxc…` interface on the node is wired (green line) to one Pod's `eth0`: one end of the cable is inside the Pod, the other end is on the node. `cilium_host` is the node's "gateway", `cilium_vxlan` is the tunnel to the other nodes.
 
 ![Edgeshark: each Pod's eth0 wired to an lxc interface on its node](../docs/images/live/edgeshark-node-to-pods.png)
 
@@ -124,7 +136,7 @@ POD_B=$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')
 for i in 1 2 3; do kubectl exec pod-a -- curl -s -o /dev/null -w "%{http_code}\n" http://$POD_B/; done
 ```
 
-termshark fills up, one line per packet (a real capture from this cluster):
+In the console, each request is **one** line: `📦 pod-a ─▶ 📦 pod-b :80   🏠 same node (worker)  🔌 connecting`. termshark shows what that one line is made of, one row per packet (a real capture from this cluster):
 
 ```text
  No.  Source        Dest          Proto  Info
@@ -148,7 +160,7 @@ Use the arrow keys to pick a packet: the middle pane decodes every header (Ether
 
 🎬 **Watch:** [How a Service IP works](https://network.learnk8s.in/animations/#service)
 
-👀 **See it live:** in Hubble UI, pick the **default** namespace. You'll see `pizza-shop → kitchen` (port 80, HTTP) and the flow table filling with `forwarded`:
+👀 **See it live:** the console's story says `📦 pizza-shop ─▶ 🍽️ kitchen-… (a Pod of Service 'kitchen')`, and the kitchen Pod's name changes from call to call. In the **🛰️ Traffic map** tab you'll see `pizza-shop → kitchen` (port 80, HTTP) and the flow table filling with `forwarded`:
 
 ![Hubble UI: pizza-shop calling kitchen, live](../docs/images/live/hubble-ui-service-map.png)
 
@@ -201,7 +213,7 @@ kubectl logs deploy/pizza-shop --tail=4             # ❌ kitchen unreachable
 hubble observe --verdict DROPPED --last 3           # who was stopped, and why
 ```
 
-👀 **See it live:** in Hubble UI, the **Verdict** column turns red: **dropped**.
+👀 **See it live:** the story turns red, `📦 pizza-shop-… ─▶ 🍽️ kitchen-… :80   🚫 BLOCKED by a network policy`, and in the **🛰️ Traffic map** tab the **Verdict** column says **dropped**:
 
 ![Hubble UI: the same calls, now dropped by a policy](../docs/images/live/hubble-ui-policy-drops.png)
 
@@ -275,7 +287,7 @@ You've now seen every layer once. The modules zoom in, in the same order:
 | Stop 7: front door and mesh | [10 Ingress](../10-ingress-emissary/README.md), [11 Service mesh](../11-service-mesh-linkerd/README.md) |
 | When it breaks | [12 3 AM troubleshooting](../12-troubleshooting-3am/README.md) |
 
-Keep the visual lab open while you work through them: every time a module says "a packet goes from here to there", look at it in Edgeshark, termshark or Hubble UI.
+Keep the console open while you work through them: every module has a **🎙️ Watch it live** box telling you what to look for.
 
 When you're done for the day:
 

@@ -42,6 +42,14 @@ That split, small eBPF in the kernel and smart logic in user space, is exactly h
 
 ---
 
+## 🎙️ Watch it live
+
+Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
+
+- On the cluster, the console shows **what** connected; the small Python eBPF tools you'll write here answer the questions it can't, like **which process** inside a Pod opened the connection. Run both side by side.
+
+---
+
 ## Part 0 — The pattern behind every eBPF tool (2 minutes)
 
 Every lab script contains a small bpftrace program with the same four parts:

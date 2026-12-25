@@ -50,6 +50,14 @@ The big idea to remember: **Calico mostly configures standard Linux features** (
 
 ---
 
+## 🎙️ Watch it live
+
+Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
+
+This module builds a **different** cluster with Calico instead of Cilium, so the console (which reads Cilium's Hubble) has nothing to show here. Calico has its own live view: **Whisker**, which you'll open in this module. It shows the same kind of story: every flow, and which policy allowed or denied it.
+
+---
+
 ## Part 0 — Build the Calico lab cluster
 
 > 💻 **Resources:** two kind clusters at once means 6 node containers. If your laptop has 8 GB RAM, delete the Cilium cluster first (`kind delete cluster --name k8s-networking`) and recreate it later with `./scripts/setup-cluster.sh`.

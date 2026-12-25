@@ -37,6 +37,15 @@ No app changes. No sidecars. No sampling.
 
 ---
 
+## 🎙️ Watch it live
+
+Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
+
+- The console **is** built on Hubble, the tool this module teaches. Put one console line next to the raw `hubble observe` lines for the same request: one sentence on the left, 10–20 events on the right. This module teaches you to read the right-hand side, which has far more detail.
+- **🛰️ Traffic map tab:** this module's Hubble UI, inside the console.
+
+---
+
 ## Before you start
 
 You need the cluster from Module 00, `pod-a/b/c` (Module 02), the kitchen (3 replicas) + Service, and the pizza-shop pointing at `http://kitchen` (Module 05).
