@@ -40,7 +40,7 @@ jobs:
         run: |
           ./scripts/install-prereqs.sh
           ./scripts/setup-cluster.sh
-      - name: Modules 01 to 12, 14 and 15, then the big picture tour: every command block
+      - name: Modules 01 to 12, 14 and 15, then the big picture tour (every command block)
         run: KEEP_GOING=1 ./scripts/test-modules.sh 01 02 03 04 05 06 07 08 09 10 11 12 14 15 big-picture
       - name: On failure, show the cluster state
         if: failure()
