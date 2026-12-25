@@ -6,6 +6,8 @@
 
 ---
 
+> 🧭 **Want to see it before you build it?** The [Network Explorer](https://network.learnk8s.in/explorer/) follows one request through the cluster, hop by hop, on a map with the official Kubernetes icons (8 minutes, nothing to install). Then come back and do it for real.
+
 ## How this tour works
 
 Every stop has the same four parts. Do them in order; each takes a minute or two.

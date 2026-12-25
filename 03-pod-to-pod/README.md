@@ -37,6 +37,8 @@
 
 ## 🎙️ Watch it live
 
+> 🧭 **See this module as an animation first:** the [Network Explorer](https://network.learnk8s.in/explorer/) follows one request through the cluster (steps 7–9, the VXLAN envelope).
+
 Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
 
 - Every `🚇 across nodes` line is a packet that went into the **VXLAN tunnel** you'll open up in this module; every `🏠 same node` line never left its node.

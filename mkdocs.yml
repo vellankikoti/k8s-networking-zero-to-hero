@@ -84,6 +84,7 @@ nav:
       - "13 · Calico deep dive": 13-calico-deep-dive/README.md
       - "14 · Cilium deep dive": 14-cilium-deep-dive/README.md
       - "15 · eBPF with Python": 15-ebpf-python/README.md
+  - "Network Explorer ↗": /explorer/
   - "Animations ↗": /animations/
 
 markdown_extensions:

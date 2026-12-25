@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network Explorer · Kubernetes Networking Zero to Hero</title>
+<link rel="icon" href="icons/svc.svg">
+<link rel="stylesheet" href="explorer.css">
+</head>
+<body>
+<div id="app">
+  <section id="stageWrap">
+    <header id="top">
+      <a id="brand" href="/" title="Back to the course"><img src="icons/svc.svg" alt=""> Network Explorer</a>
+      <select id="lessonPick" aria-label="Choose a lesson"></select>
+      <button id="themeBtn" class="ghost" aria-label="Switch between day and night theme">☀</button>
+    </header>
+    <svg id="stage" viewBox="0 0 1200 760" role="img" aria-label="The cluster's network, drawn with the official Kubernetes icons"></svg>
+    <div id="drawer" hidden>
+      <div class="drawerHead"><b id="drawerTitle">The real thing</b>
+        <span class="pager"><button id="realPrev" aria-label="Previous capture">‹</button><span id="realPos"></span><button id="realNext" aria-label="Next capture">›</button></span>
+        <button id="drawerClose" aria-label="Close">×</button></div>
+      <div id="drawerBody"></div>
+    </div>
+    <div id="player">
+      <button id="prevBtn" aria-label="Previous step">⏮</button>
+      <button id="playBtn" class="primary" aria-label="Play">▶</button>
+      <button id="nextBtn" aria-label="Next step">⏭</button>
+      <div id="ticks" aria-label="Steps"></div>
+      <button id="speedBtn" aria-label="Change speed">1×</button>
+    </div>
+    <div id="legend">
+      <span><i class="dot"></i> the packet</span>
+      <span><i class="ln on"></i> its path now</span>
+      <span><i class="ln dash"></i> virtual (a rule, not a box)</span>
+    </div>
+  </section>
+  <aside id="side">
+    <div id="term"><div class="termBar"><i></i><i></i><i></i><span>Your terminal</span></div><pre id="termText"></pre></div>
+    <article id="story"></article>
+  </aside>
+</div>
+<div id="credit">Icons: <a href="https://github.com/kubernetes/community/tree/master/icons">Kubernetes Icons Set</a> (Apache-2.0 / CC-BY-4.0)</div>
+<div id="tip" role="tooltip" hidden></div>
+<script src="explorer.js"></script>
+<script src="lessons/request-journey.js"></script>
+<script>Explorer.boot();</script>
+</body>
+</html>

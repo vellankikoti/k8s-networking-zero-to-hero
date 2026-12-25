@@ -43,6 +43,8 @@ def on_files(files, config):
                 _add(files, config, ROOT, rel)
             elif rel.startswith("docs/animations/") and not n.endswith(".md"):
                 _add(files, config, ROOT, rel, dest="animations/" + rel[len("docs/animations/"):])
+            elif rel.startswith("docs/explorer/") and not n.endswith(".md"):
+                _add(files, config, ROOT, rel, dest="explorer/" + rel[len("docs/explorer/"):])
     return files
 
 
