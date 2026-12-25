@@ -130,11 +130,15 @@ Now read [`manifests/installation.yaml`](./manifests/installation.yaml): every l
 
 ```bash
 kubectl create -f 13-calico-deep-dive/manifests/installation.yaml
-# the operator now builds Calico (2–4 min). Wait for it, no Ctrl-C needed:
-until kubectl get tigerastatus calico apiserver >/dev/null 2>&1; do sleep 5; done
-kubectl wait --for=condition=Available tigerastatus/calico tigerastatus/apiserver --timeout=10m
+# the operator now builds Calico (2–4 min). Wait for the parts that carry traffic:
+# calico-node (one per node: routes + policy) and the controller. No Ctrl-C needed.
+until kubectl -n calico-system get ds/calico-node deploy/calico-kube-controllers >/dev/null 2>&1; do sleep 5; done
+kubectl -n calico-system rollout status ds/calico-node --timeout=10m
+kubectl -n calico-system rollout status deploy/calico-kube-controllers --timeout=5m
 kubectl get tigerastatus
 ```
+
+> The extras (`apiserver`, `goldmane`, `whisker`) can take another minute to say `AVAILABLE True`. You don't need them until the Whisker step near the end; run `kubectl get tigerastatus` again any time to check.
 
 ```text
 NAME        AVAILABLE   PROGRESSING   DEGRADED   SINCE
@@ -586,6 +590,13 @@ kubectl -n tunnel exec tun-a -- curl -s -m 3 -o /dev/null -w "%{http_code}\n" ht
 ```
 
 ### See it in Whisker (Calico's flow UI)
+
+Make sure Whisker is up (it's one of the extras the operator installs last):
+
+```bash
+until kubectl -n calico-system get deploy/whisker >/dev/null 2>&1; do sleep 5; done
+kubectl -n calico-system rollout status deploy/whisker --timeout=5m
+```
 
 <!-- test: timeout 15 -->
 ```bash
