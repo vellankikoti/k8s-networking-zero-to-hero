@@ -474,14 +474,16 @@ sleep 5
 curl -s -o /dev/null -w "%{http_code} -> %{redirect_url}\n" -H "Host: secure.pizza.local" http://$GW/
 
 # HTTPS works, verified against our certificate. Envoy needs a few seconds to
-# load a new certificate and route, so try for up to two minutes:
+# load a new certificate and route, so try for up to two minutes.
+# -H "Host: ..." : curl would send "secure.pizza.local:31443" (with the port),
+# which doesn't match the Mapping's hostname, and Envoy would answer 404.
 for i in $(seq 40); do
   curl -s --cacert /tmp/tls.crt --resolve secure.pizza.local:31443:127.0.0.1 \
-    https://secure.pizza.local:31443/ | grep -q Name && break
+    -H "Host: secure.pizza.local" https://secure.pizza.local:31443/ | grep -q Name && break
   sleep 3
 done
 curl -sS --cacert /tmp/tls.crt \
-  --resolve secure.pizza.local:31443:127.0.0.1 \
+  --resolve secure.pizza.local:31443:127.0.0.1 -H "Host: secure.pizza.local" \
   https://secure.pizza.local:31443/ | grep -E "Name|X-Forwarded-Proto"
 ```
 
@@ -492,6 +494,7 @@ X-Forwarded-Proto: https
 ```
 
 - `--resolve` makes curl send the right **SNI** name (`secure.pizza.local`), so Envoy picks the right certificate.
+- `-H "Host: secure.pizza.local"`: on a non-standard port, curl puts the port in the `Host` header (`secure.pizza.local:31443`). Routes match the hostname **exactly**, so without this header Envoy finds no route and answers `404` with an empty body. A real-world classic: TLS works, the certificate is right, and you still get 404. Behind a real load balancer on port 443, the port isn't added and this problem disappears.
 - Envoy **terminates TLS**: the app gets plain HTTP plus `X-Forwarded-Proto: https`, so it knows the user was secure.
 - Inspect the certificate: `curl -vk --resolve secure.pizza.local:31443:127.0.0.1 https://secure.pizza.local:31443/ 2>&1 | grep -E "subject|issuer"`.
 
