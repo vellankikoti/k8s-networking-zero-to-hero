@@ -276,7 +276,7 @@
     lesson(def) { lessons.push(def); },
     boot() {
       const pick = $("#lessonPick");
-      pick.innerHTML = lessons.map((l) => `<option value="${l.id}">${l.title}</option>`).join("");
+      pick.innerHTML = lessons.map((l, i) => `<option value="${l.id}">${i + 1}. ${l.title}</option>`).join("");
       pick.onchange = () => { location.hash = ""; load(pick.value); };
       const want = new URLSearchParams(location.search).get("lesson");
       if (want) pick.value = want;
