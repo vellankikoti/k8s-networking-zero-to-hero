@@ -1,0 +1,28 @@
+# 🧭 Network Explorer
+
+An interactive, step-by-step map of the cluster's network: one request at a time, hop by hop, drawn with the official Kubernetes icons. Served at **<https://network.learnk8s.in/explorer/>**.
+
+Each step: the map zooms onto the parts involved and dims the rest, a dot carries the packet along its path, the terminal types the command, and the side panel tells the story, with glossary words (dotted underline), **See the real thing** (output captured on the course cluster) and **Why?** (the deeper reason).
+
+Controls: **▶** plays, **⏮ ⏭** or the arrow keys step, the timeline jumps, **1×** changes speed, **☀** switches day and night. Every step has its own link (`?lesson=request-journey#4`).
+
+## Lessons
+
+| Lesson | Follows |
+|---|---|
+| [`request-journey`](lessons/request-journey.js) | `curl http://kitchen` from pod-a: DNS, the Service IP, the veth cable, Cilium's checks, the VXLAN tunnel, delivery and the reply |
+
+## Add a lesson
+
+A lesson is one data file in `lessons/`, plus one `<script>` line in `index.html`. See the comment at the top of [`explorer.js`](explorer.js) for every field. In short:
+
+- `frames`: the boxes behind everything (the cluster, each node).
+- `things`: the cast. An `icon` (`pod`, `svc`, `netpol`, `ing`, `node`, `api`, `kubelet`, ... from `icons/`) or a `chip` (an interface or program, like `lxc…` or `cilium_vxlan`). `virtual: true` draws a dashed box: a rule, not a place.
+- `edges`: the cables between them (`dash: true` for virtual ones).
+- `steps`: for each step, `focus` (the area to zoom to), `hl` (what to highlight), `path` (where the dot travels), `tag` (the label on the dot), `cmd`/`out` (the terminal), and the story: `title`, `lead`, `body`, `real`, `why`, `remember`, `go`.
+
+**Rule for `real`:** only output that was really captured on the course cluster, from one run, so all the numbers on the map agree with each other.
+
+## Credits
+
+Icons: the [Kubernetes Icons Set](https://github.com/kubernetes/community/tree/master/icons) from kubernetes/community, licensed Apache-2.0 or CC-BY-4.0. Kubernetes is a registered trademark of The Linux Foundation.
