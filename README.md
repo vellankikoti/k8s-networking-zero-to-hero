@@ -86,7 +86,7 @@ Tools: `docker`, `kind`, `kubectl`, `helm`, `cilium` CLI, `hubble` CLI (and `lin
 
 ---
 
-## ⚡ Getting started
+## ⚡ Quick start
 
 ```bash
 git clone https://github.com/vellankikoti/k8s-networking-zero-to-hero.git
@@ -99,16 +99,9 @@ kubectl get nodes
 cilium status
 ```
 
-Then pick a path:
+> 💡 The script is a shortcut. **Module 00 walks you through the same steps by hand** and explains every flag. Do it at least once!
 
-| | 🐢 Learning path (start here) | ⏩ Fast path |
-|---|---|---|
-| For | Your first time through | You've done Module 00 before, or you're resetting the lab |
-| Do | Open [**Module 00**](./00-setup/README.md) and follow it from Step 2. You create the cluster by hand, see why its nodes are `NotReady`, and install Cilium yourself | Run `./scripts/setup-cluster.sh` (Module 00 Steps 3–5 in one go), check it with [Module 00, Step 6](./00-setup/README.md#step-6--final-health-check), then go to [Module 01](./01-linux-networking/README.md) |
-
-> The fast path skips the first lesson. If you run the script and then read Module 00, the outputs won't match (your nodes will already be `Ready`). To see it the learning way, run `./scripts/cleanup-all.sh` first.
-
-To delete the lab at any time (it's only Docker containers):
+When you're done (or want to start over):
 
 ```bash
 ./scripts/cleanup-all.sh

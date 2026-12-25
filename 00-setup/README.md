@@ -392,8 +392,6 @@ Remember these two address ranges. You will see them **everywhere**:
 
 ## Step 3 — Create the cluster
 
-> ⏩ **Fast path:** run `./scripts/setup-cluster.sh` now. It does Steps 3, 4 and 5 for you. Then jump to [Step 6](#step-6--final-health-check).
-
 ```bash
 kind create cluster --config 00-setup/kind-config.yaml
 ```
@@ -918,8 +916,6 @@ We will use this pool in Module 05.
 ---
 
 ## Step 6 — Final health check
-
-Both paths end here. These checks prove the three things the rest of the course relies on: Cilium is healthy, **kube-proxy is absent**, and Pods across nodes use a **VXLAN tunnel**.
 
 ```bash
 cilium status

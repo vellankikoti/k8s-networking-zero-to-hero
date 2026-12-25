@@ -21,9 +21,7 @@ if [ "${OS}" = "Darwin" ]; then
     curl --proto '=https' --tlsv1.2 -sSfL https://run.linkerd.io/install-edge | sh
     echo "   Add it to your PATH:  export PATH=\$HOME/.linkerd2/bin:\$PATH"
   fi
-  echo "✅ macOS tools installed. Make sure Docker Desktop (or OrbStack/Colima) is running: docker ps"
-  echo "👉 Next: open 00-setup/README.md and continue at Step 2 (build the cluster by hand)."
-  echo "⏩ Already know how to build it? ./scripts/setup-cluster.sh does Steps 3-5 in one go."
+  echo "✅ macOS prerequisites installed. Make sure Docker Desktop (or OrbStack/Colima) is running."
   exit 0
 fi
 
@@ -31,6 +29,8 @@ if [ "${OS}" != "Linux" ]; then
   echo "❌ Unsupported OS: ${OS}. Please install docker, kind, kubectl, helm, cilium, hubble and linkerd manually (on Windows, use WSL2)."
   exit 1
 fi
+
+ADDED_DOCKER_GROUP=false
 
 # 1. Docker Engine
 if ! command -v docker >/dev/null 2>&1; then
@@ -41,11 +41,10 @@ else
   echo "✅ docker already installed ($(docker --version))"
 fi
 
-# Docker's control socket (/var/run/docker.sock) belongs to the "docker" group.
-# Being in that group lets you run docker (and kind) without sudo.
-if ! id -nG "$USER" | grep -qw docker; then
-  echo "👤 Adding ${USER} to the docker group (so docker works without sudo)..."
+if ! groups "$USER" | grep -q '\bdocker\b'; then
+  echo "👤 Adding ${USER} to the docker group..."
   sudo usermod -aG docker "$USER"
+  ADDED_DOCKER_GROUP=true
 fi
 
 # 2. Kind
