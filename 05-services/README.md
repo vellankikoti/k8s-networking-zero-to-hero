@@ -15,7 +15,7 @@
 
 ---
 
-> 🎬 **See it move first:** [How a Service IP works](https://vellankikoti.github.io/k8s-networking-zero-to-hero/animations/#service) · [From your laptop to a Pod (NodePort)](https://vellankikoti.github.io/k8s-networking-zero-to-hero/animations/#nodeport). Step through the packet's journey and watch its headers change, then come back and prove it here. (Offline: open `docs/animations/index.html` from your clone.)
+> 🎬 **See it move first:** [How a Service IP works](https://network.learnk8s.in/animations/#service) · [From your laptop to a Pod (NodePort)](https://network.learnk8s.in/animations/#nodeport). Step through the packet's journey and watch its headers change, then come back and prove it here. (Offline: open `docs/animations/index.html` from your clone.)
 
 ## What you will learn
 

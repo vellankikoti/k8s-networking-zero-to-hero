@@ -121,6 +121,11 @@ pre{background:#0f172a;color:#e2e8f0;padding:12px;border-radius:8px;margin:8px 0
 </div></main>
 <script src="scenes.js"></script>
 <script>
+// On the course website (network.learnk8s.in) the module pages live next to this one;
+// opened from a clone or from GitHub, link to the README on GitHub instead.
+const ON_SITE = location.pathname.startsWith("/animations/");
+</script>
+<script>
 {
 const $ = (id) => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
@@ -255,7 +260,7 @@ function load() {
   [...$("nav").children].forEach((b, k) => b.setAttribute("aria-current", k === si));
   $("nav").children[si].scrollIntoView({ block: "nearest", inline: "nearest" });
   $("title").textContent = sc.title; $("intro").innerHTML = sc.intro;
-  $("mod").textContent = sc.module[1]; $("mod").href = REPO + sc.module[0] + "/README.md";
+  $("mod").textContent = sc.module[1]; $("mod").href = ON_SITE ? "/" + sc.module[0] + "/" : REPO + sc.module[0] + "/README.md";
   $("dots").innerHTML = sc.steps.map((s, k) => `<button data-k="${k}" aria-label="Step ${k + 1}: ${s.t.replace(/"/g, "")}">${k + 1}</button>`).join("");
   drawScene(); show(0, false); setPlay(false);
 }

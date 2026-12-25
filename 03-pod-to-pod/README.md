@@ -15,7 +15,7 @@
 
 ---
 
-> 🎬 **See it move first:** [Pod to Pod on one node](https://vellankikoti.github.io/k8s-networking-zero-to-hero/animations/#same-node) · [Pod to Pod across nodes](https://vellankikoti.github.io/k8s-networking-zero-to-hero/animations/#cross-node). Step through the packet's journey and watch its headers change, then come back and prove it here. (Offline: open `docs/animations/index.html` from your clone.)
+> 🎬 **See it move first:** [Pod to Pod on one node](https://network.learnk8s.in/animations/#same-node) · [Pod to Pod across nodes](https://network.learnk8s.in/animations/#cross-node). Step through the packet's journey and watch its headers change, then come back and prove it here. (Offline: open `docs/animations/index.html` from your clone.)
 
 ## What you will learn
 

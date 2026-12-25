@@ -1,0 +1,3 @@
+# Everything needed to build the course website (network.learnk8s.in)
+mkdocs==1.6.1
+mkdocs-material==9.8.3

@@ -15,7 +15,7 @@
 
 ---
 
-> 🎬 **See it move first:** [Where a Pod IP comes from](https://vellankikoti.github.io/k8s-networking-zero-to-hero/animations/#pod-ip) · [Pod to Pod on one node](https://vellankikoti.github.io/k8s-networking-zero-to-hero/animations/#same-node) · [Why some Pods have the node's IP](https://vellankikoti.github.io/k8s-networking-zero-to-hero/animations/#host-network). Step through the packet's journey and watch its headers change, then come back and prove it here. (Offline: open `docs/animations/index.html` from your clone.)
+> 🎬 **See it move first:** [Where a Pod IP comes from](https://network.learnk8s.in/animations/#pod-ip) · [Pod to Pod on one node](https://network.learnk8s.in/animations/#same-node) · [Why some Pods have the node's IP](https://network.learnk8s.in/animations/#host-network). Step through the packet's journey and watch its headers change, then come back and prove it here. (Offline: open `docs/animations/index.html` from your clone.)
 
 ## What you will learn
 

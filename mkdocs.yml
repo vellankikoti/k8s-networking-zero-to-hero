@@ -1,0 +1,120 @@
+# The course website: https://network.learnk8s.in
+# Preview locally:   pip install -r website/requirements.txt && mkdocs serve
+# Build:             mkdocs build   (output in site/)
+# Pages come straight from the module READMEs (see website/hooks.py).
+site_name: Kubernetes Networking — Zero to Hero
+site_url: https://network.learnk8s.in/
+site_description: >-
+  A hands-on master class on Kubernetes networking: Linux namespaces, Pod
+  networking, Services, DNS, eBPF, Cilium, Hubble, network policy, Emissary
+  ingress, Linkerd service mesh and real troubleshooting, on a kind cluster.
+site_author: learnk8s.in
+repo_url: https://github.com/vellankikoti/k8s-networking-zero-to-hero
+repo_name: k8s-networking-zero-to-hero
+edit_uri: edit/main/
+copyright: Kubernetes Networking — Zero to Hero · part of <a href="https://learnk8s.in">learnk8s.in</a>
+
+docs_dir: website/docs
+hooks:
+  - website/hooks.py
+
+theme:
+  name: material
+  language: en
+  icon:
+    logo: material/lan
+    repo: fontawesome/brands/github
+  favicon: docs/images/course-map.svg
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: teal
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: teal
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - navigation.instant
+    - navigation.instant.progress
+    - navigation.tracking
+    - navigation.sections
+    - navigation.expand
+    - navigation.path
+    - navigation.footer
+    - navigation.top
+    - toc.follow
+    - search.suggest
+    - search.highlight
+    - search.share
+    - content.code.copy
+    - content.action.edit
+    - content.tooltips
+
+nav:
+  - Home: README.md
+  - Start here:
+      - "00 · Build your lab": 00-setup/README.md
+  - Foundations:
+      - "01 · Linux networking by hand": 01-linux-networking/README.md
+      - "02 · Pod networking": 02-pod-networking/README.md
+      - "03 · Pod to Pod": 03-pod-to-pod/README.md
+      - "04 · Why Pod IPs break": 04-why-pod-ips-break/README.md
+  - Services & DNS:
+      - "05 · Services": 05-services/README.md
+      - "06 · DNS & CoreDNS": 06-dns-coredns/README.md
+  - eBPF & observability:
+      - "07 · eBPF mastery": 07-ebpf-mastery/README.md
+      - "08 · Hubble, Prometheus & Grafana": 08-observability-hubble/README.md
+  - Security:
+      - "09 · Network policy": 09-network-policy/README.md
+  - Traffic management:
+      - "10 · Ingress with Emissary": 10-ingress-emissary/README.md
+      - "11 · Service mesh with Linkerd": 11-service-mesh-linkerd/README.md
+  - Troubleshooting:
+      - "12 · 3 AM troubleshooting": 12-troubleshooting-3am/README.md
+  - Mastery track:
+      - "13 · Calico deep dive": 13-calico-deep-dive/README.md
+      - "14 · Cilium deep dive": 14-cilium-deep-dive/README.md
+      - "15 · eBPF with Python": 15-ebpf-python/README.md
+  - "Animations ↗": /animations/
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - footnotes
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.tasklist:
+      custom_checkbox: true
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+
+extra_css:
+  - stylesheets/extra.css
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/vellankikoti/k8s-networking-zero-to-hero
+    - icon: material/web
+      link: https://learnk8s.in
+
+validation:
+  links:
+    absolute_links: info
+    unrecognized_links: warn

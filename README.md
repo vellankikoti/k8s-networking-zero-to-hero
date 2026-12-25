@@ -4,6 +4,8 @@
 
 > **Who is this for?** Anyone who wants to *really* understand Kubernetes networking, starting from **zero networking knowledge**. Every concept is explained in simple English with real-life examples (mostly pizza 🍕), and **every single concept is something you run, break and fix yourself** on a real multi-node cluster on your laptop.
 
+> 📘 **Read it as a website:** [**network.learnk8s.in**](https://network.learnk8s.in) — same content, with a sidebar for every module, search, dark mode and the animations built in. Part of [learnk8s.in](https://learnk8s.in).
+
 ![The big picture](docs/images/big-picture.svg)
 
 ---
@@ -55,7 +57,7 @@ By the end, you'll answer all of these **from experience**, not from memory.
 
 ### 🎬 Watch it happen: animated packet journeys
 
-Before (or after) a module, watch the packet do it: **[Kubernetes networking, animated](https://vellankikoti.github.io/k8s-networking-zero-to-hero/animations/)**. Eleven step-by-step journeys (Pod IPs, same-node and cross-node traffic, VXLAN, Services, DNS, NetworkPolicy, NodePort, hostNetwork, Envoy, port-forward, Calico BGP) show every hop, every header change and the command that proves it in your lab. Offline? Open [`docs/animations/index.html`](docs/animations/) from your clone. [More about it](docs/animations/README.md).
+Before (or after) a module, watch the packet do it: **[Kubernetes networking, animated](https://network.learnk8s.in/animations/)**. Eleven step-by-step journeys (Pod IPs, same-node and cross-node traffic, VXLAN, Services, DNS, NetworkPolicy, NodePort, hostNetwork, Envoy, port-forward, Calico BGP) show every hop, every header change and the command that proves it in your lab. Offline? Open [`docs/animations/index.html`](docs/animations/) from your clone. [More about it](docs/animations/README.md).
 
 **Do the modules in order.** Each one builds on the apps and ideas of the previous ones. Modules 13–15 assume you finished 00–12.
 
@@ -169,12 +171,25 @@ When you're done (or want to start over):
 ├── docs/animations/           interactive packet-journey animations (open index.html)
 ├── docs/images/               all architecture diagrams (SVG)
 ├── docs/diagrams/             the diagram generator and its layout checker
-└── scripts/                   install, setup, cleanup
+├── scripts/                   install, setup, cleanup
+├── mkdocs.yml                 the website (network.learnk8s.in): navigation and theme
+└── website/                   website build hook, styles, CNAME
 ```
 
 The diagrams are generated from code: `python3 docs/diagrams/build.py` rebuilds them, and `node docs/diagrams/check.js` (needs Playwright) checks that no text overlaps or leaves its box.
 
 ---
+
+## 🌐 The website
+
+[network.learnk8s.in](https://network.learnk8s.in) is built from these same README files with [MkDocs Material](https://squidfunk.github.io/mkdocs-material/), and republished automatically on every push to `main` (`.github/workflows/website.yml`). Edit a module's `README.md` and the website follows.
+
+Preview it on your laptop:
+
+```bash
+pip install -r website/requirements.txt
+mkdocs serve      # then open http://127.0.0.1:8000
+```
 
 ## 🤝 Contributing
 
