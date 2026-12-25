@@ -219,7 +219,7 @@ def big_picture():
 # Course map
 # =====================================================================
 def course_map():
-    d = Diagram("course-map", 1200, 660, "Your learning path: 13 modules, zero to hero")
+    d = Diagram("course-map", 1200, 660, "Your learning path: 16 modules, zero to hero")
     mods = [
         ("00", "Lab Setup", "kind + Cilium + Hubble"),
         ("01", "Linux Networking", "namespaces, veth, bridge"),
@@ -234,23 +234,26 @@ def course_map():
         ("10", "Ingress", "Emissary gateway"),
         ("11", "Service Mesh", "Linkerd and mTLS"),
         ("12", "3 AM Debugging", "war stories"),
+        ("13", "Calico Deep Dive", "BGP, blocks, iptables"),
+        ("14", "Cilium Deep Dive", "identities, WireGuard"),
+        ("15", "eBPF with Python", "build a network X-ray"),
     ]
     W, H, G = 250, 104, 50
     rows = [80, 230, 380, 530]
     pos = []
-    for i in range(13):
+    for i in range(16):
         r, c = divmod(i, 4)
         if r % 2 == 1:
             c = 3 - c
         pos.append((25 + c * (W + G), rows[r]))
     themes = ["node", "kernel", "pod", "pod", "danger", "svc", "svc", "ebpf", "ebpf",
-              "ebpf", "ingress", "mesh", "note"]
+              "ebpf", "ingress", "mesh", "note", "kernel", "ebpf", "ebpf"]
     for i, ((x, y), (num, t, s)) in enumerate(zip(pos, mods)):
         b = d.rect(x, y, W, H, themes[i])
         d.badge(x + 36, y + 24, num, themes[i] if themes[i] not in ("node", "note") else "pod")
         d.text(x + W / 2, y + 56, t, size=17, weight=700, color=THEMES[themes[i]][2], box=b)
         d.text(x + W / 2, y + 82, s, size=13, color="#334155", box=b)
-    for i in range(12):
+    for i in range(15):
         (x1, y1), (x2, y2) = pos[i], pos[i + 1]
         if y1 == y2:
             if x2 > x1:
@@ -797,10 +800,122 @@ def troubleshooting():
     d.save()
 
 
+# =====================================================================
+# 13  Calico: routed Pod networking with BGP
+# =====================================================================
+def calico_bgp():
+    d = Diagram("calico-bgp", 1200, 700, "Calico: a fake gateway, real routes, and nodes that gossip with BGP")
+    nodes = [("Node worker  172.18.0.5", "web-a  192.168.120.4/32", "cali1b2c…  MAC ee:ee:ee:ee:ee:ee",
+              ["192.168.33.64/26 via 172.18.0.7  proto bird", "blackhole 192.168.120.0/26",
+               "192.168.120.4 dev cali1b2c…"]),
+             ("Node worker2  172.18.0.7", "web-c  192.168.33.70/32", "cali9f8e…  MAC ee:ee:ee:ee:ee:ee",
+              ["192.168.120.0/26 via 172.18.0.5  proto bird", "blackhole 192.168.33.64/26",
+               "192.168.33.70 dev cali9f8e…"])]
+    for i, (n, pod, cali, routes) in enumerate(nodes):
+        x = 20 + i * 640
+        nb = d.rect(x, 60, 520, 470, "node")
+        d.text(x + 260, 84, n, size=16, weight=700, color="#1F2937", box=nb)
+        d.node(x + 40, 108, 440, 66, pod, ["gateway: 169.254.1.1 (exists nowhere!)"], "pod",
+               title_size=15, line_size=12)
+        d.node(x + 40, 196, 440, 66, cali, ["proxy_arp = 1: answers ARP for any IP"], "white",
+               title_size=14, line_size=12)
+        d.node(x + 40, 284, 440, 110, "Linux routing table", routes, "kernel", title_size=15,
+               line_size=12, mono=True)
+        d.node(x + 40, 416, 210, 92, "BIRD", ["BGP speaker", "in calico-node"], "svc", title_size=15,
+               line_size=12)
+        d.node(x + 270, 416, 210, 92, "Felix", ["iptables + ipsets", "for policy"], "danger",
+               title_size=15, line_size=12)
+    for a, b in [(174, 196), (262, 284)]:
+        d.arrow([(260, a), (260, b)], "blue")
+        d.arrow([(900, b), (900, a)], "blue")
+    d.arrow([(270, 416), (270, 394)], "green")
+    d.arrow([(910, 416), (910, 394)], "green")
+    d.arrow([(500, 470), (680, 470)], "green", label="BGP: my blocks", label_at=(590, 470), both=True)
+    d.arrow([(500, 350), (680, 350)], "blue", label="plain IP packet", label_at=(590, 350))
+    d.text(600, 568, "On the wire (encapsulation: None):  192.168.120.4 → 192.168.33.70, no outer header",
+           size=15, weight=700, color="#1E3A8A")
+    d.text(600, 604, "Pod IPs come in /26 blocks per node (Calico IPAM), not node.spec.podCIDR",
+           size=14, color="#334155")
+    d.text(600, 640, "Across subnets/clouds: switch the pool to IPIP or VXLAN (UDP 4789), or the CrossSubnet modes",
+           size=14, color="#334155")
+    d.text(600, 676, "BIRD learns, the kernel routes, Felix guards: everything is standard Linux you can inspect",
+           size=13, italic=True, color="#475569")
+    d.save()
+
+
+# =====================================================================
+# 15  eBPF with Python: the X-ray
+# =====================================================================
+def ebpf_python():
+    d = Diagram("ebpf-python-xray", 1200, 600, "Build your own X-ray: eBPF in the kernel, Python on top")
+    kb = d.rect(20, 60, 700, 520, "kernel")
+    d.text(370, 84, "Linux kernel (one per node; shared by all kind nodes)", size=16, weight=700,
+           color="#7C2D12", box=kb)
+    probes = [("sock:inet_sock_set_state", "CLOSE→SYN_SENT: who connects", "Lab 1, 2"),
+              ("sock:inet_sock_set_state", "SYN_SENT→ESTABLISHED: handshake time", "Lab 2"),
+              ("tcp:tcp_retransmit_skb", "nobody answers? re-send", "Lab 3"),
+              ("skb:kfree_skb", "packet freed + the kernel's reason", "Lab 4")]
+    for i, (tp, what, lab) in enumerate(probes):
+        y = 110 + i * 95
+        d.node(50, y, 400, 75, tp, [what], "white", title_size=14, line_size=12, mono=False)
+        d.badge(408, y + 18, lab, "ebpf", size=11)
+        d.arrow([(450, y + 37), (500, y + 37)], "orange")
+    d.node(500, 110, 190, 355, "eBPF program", ["filter in kernel", "", "maps:", "@start[socket]", "= nsecs",
+                                                "", "printf events"], "ebpf", title_size=15, line_size=12)
+    d.node(50, 495, 640, 62, "Tracepoints: stable kernel hooks, described by BTF (no headers needed)", [],
+           "note", title_size=13)
+    d.node(800, 110, 370, 150, "bpftrace -f json", ["compiles + loads the program", "streams JSON lines",
+                                                    "(via kubectl exec: ON_NODE)"], "white", title_size=15,
+           line_size=12)
+    d.node(800, 300, 370, 200, "Your Python", ["names: pod / service / node", "statistics + histograms",
+                                               "drop reason names", "a live X-ray screen", "→ Prometheus (challenge)"],
+           "pod", title_size=16, line_size=12)
+    d.arrow([(690, 280), (800, 185)], "orange", label="events", label_at=(745, 232))
+    d.arrow([(985, 260), (985, 300)], "blue")
+    d.save()
+
+
+# =====================================================================
+# 00  IP address map: nodes, hostNetwork Pods, Pod IPs, Service IPs
+# =====================================================================
+def ip_address_map():
+    d = Diagram("ip-address-map", 1200, 740, "Who gets which IP: three address systems in one cluster")
+    lb = d.rect(20, 56, 1160, 60, "white")
+    d.text(600, 76, "Your laptop  ·  kubectl → https://127.0.0.1:41235 → Docker forwards → 172.18.0.4:6443",
+           size=14, weight=700, color="#1F2937", box=lb)
+    d.text(600, 98, "Normal Pods are reached only through doors: port-forward · NodePort/LoadBalancer · Ingress",
+           size=12, color="#475569", box=lb)
+    net = d.rect(20, 140, 1160, 450, "host", dashed=True)
+    d.text(600, 162, "Docker network \"kind\"  172.18.0.0/16  (Docker hands out the NODE IPs, gateway .1)",
+           size=15, weight=700, color="#334155", box=net)
+    nodes = [("control-plane", "172.18.0.4", "10.244.0.0/24",
+              ["kube-apiserver :6443", "etcd :2379", "cilium · envoy"], ["coredns 10.244.0.146", "coredns 10.244.0.106"]),
+             ("worker", "172.18.0.2", "10.244.1.0/24",
+              ["cilium :4240 :4244", "cilium-envoy"], ["hubble-relay 10.244.1.51", "hubble-ui 10.244.1.137"]),
+             ("worker2", "172.18.0.3", "10.244.2.0/24",
+              ["cilium · envoy", "cilium-operator"], ["(your apps later)"])]
+    for i, (name, ip, cidr, host_pods, pods) in enumerate(nodes):
+        x = 40 + i * 380
+        nb = d.rect(x, 184, 360, 390, "node")
+        d.text(x + 180, 206, f"{name}   {ip}", size=15, weight=700, color="#1F2937", box=nb)
+        d.node(x + 20, 226, 320, 150, "hostNetwork Pods: IP = " + ip, host_pods + ["no own network, no Pod IP"],
+               "ebpf", title_size=13, line_size=12)
+        d.node(x + 20, 394, 320, 160, "Pod slice " + cidr, pods + ["own network · IP picked by Cilium"],
+               "pod", title_size=14, line_size=12)
+    svc = d.rect(20, 610, 1160, 110, "svc")
+    d.text(600, 634, "Services  10.96.0.0/16  (handed out by the API server)", size=15, weight=700,
+           color="#14532D", box=svc)
+    d.text(600, 662, "kube-dns  10.96.0.10  →  the CoreDNS Pods  ·  a stable number that belongs to no Pod",
+           size=13, color="#334155", box=svc)
+    d.text(600, 690, "Rule of thumb: Pod IP = node IP → hostNetwork.  Otherwise it came from the CNI, out of its node's slice.",
+           size=13, italic=True, color="#14532D", box=svc)
+    d.save()
+
+
 if __name__ == "__main__":
     for fn in [big_picture, course_map, kind_cluster, netns_veth, pod_anatomy, pod_same_node,
                pod_cross_node, pod_ip_problem, service_clusterip, service_types,
                traffic_policy, dns_ndots, ebpf_lifecycle, ebpf_hooks, hubble_stack,
-               policy_grid, emissary, linkerd, troubleshooting]:
+               policy_grid, emissary, linkerd, troubleshooting, calico_bgp, ebpf_python, ip_address_map]:
         fn()
     print("diagrams written to", os.path.abspath(OUT))

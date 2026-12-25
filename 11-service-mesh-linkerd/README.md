@@ -4,6 +4,15 @@
 
 ![Linkerd architecture](../docs/images/linkerd-architecture.svg)
 
+> 📥 **Landed here directly?** Get the course code first; every command below runs from the repository root:
+>
+> ```bash
+> git clone https://github.com/vellankikoti/k8s-networking-zero-to-hero.git
+> cd k8s-networking-zero-to-hero
+> ```
+>
+> No cluster yet? Build it in [Module 00](../00-setup/README.md): install each tool by hand (Step 1), then create the cluster (Steps 2–6). Already know how? `./scripts/setup-cluster.sh` does Steps 3–5 in one go.
+
 ---
 
 ## What you will learn

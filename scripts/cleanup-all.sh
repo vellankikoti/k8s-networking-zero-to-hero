@@ -5,6 +5,8 @@ set -euo pipefail
 
 echo "🧹 Deleting kind cluster k8s-net-hero..."
 kind delete cluster --name k8s-net-hero
-echo "✅ Clean slate restored. To build the lab again:"
-echo "   step by step:  00-setup/README.md, Step 3"
-echo "   fast path:     ./scripts/setup-cluster.sh"
+if kind get clusters 2>/dev/null | grep -qx calico-lab; then
+  echo "🧹 Deleting the Module 13 Calico cluster calico-lab..."
+  kind delete cluster --name calico-lab
+fi
+echo "✅ Clean slate restored. Run ./scripts/setup-cluster.sh to start again."

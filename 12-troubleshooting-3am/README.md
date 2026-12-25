@@ -4,6 +4,15 @@
 
 ![Troubleshooting flow](../docs/images/troubleshooting-flow.svg)
 
+> 📥 **Landed here directly?** Get the course code first; every command below runs from the repository root:
+>
+> ```bash
+> git clone https://github.com/vellankikoti/k8s-networking-zero-to-hero.git
+> cd k8s-networking-zero-to-hero
+> ```
+>
+> No cluster yet? Build it in [Module 00](../00-setup/README.md): install each tool by hand (Step 1), then create the cluster (Steps 2–6). Already know how? `./scripts/setup-cluster.sh` does Steps 3–5 in one go.
+
 ---
 
 ## What you will learn
@@ -325,6 +334,15 @@ kubectl get pods -l KEY=VALUE -o wide                        # do labels match?
 kubectl describe pod POD | grep -A5 Readiness                # why not Ready?
 ```
 
+### "Which IP is this?" (30 seconds to classify any address)
+
+| The IP is… | It's a… | Then check |
+|---|---|---|
+| equal to a node's `INTERNAL-IP` (`kubectl get nodes -o wide`) | node, or a `hostNetwork` Pod on it | `kubectl get pods -A -o wide --field-selector spec.nodeName=<node>`, `ss -tlnp` on the node for the port |
+| inside a node's `podCIDR` (`kubectl get nodes -o custom-columns=N:.metadata.name,CIDR:.spec.podCIDR`) | normal Pod on that node | `kubectl get pods -A -o wide \| grep <ip>`, `cilium-dbg bpf ipcache get <ip>` |
+| inside the Service range (`10.96.0.0/16` here) | Service ClusterIP | `kubectl get svc -A \| grep <ip>`, then its EndpointSlices |
+| anything else | outside the cluster (`world`) | DNS, egress policy, NAT (Modules 03, 09) |
+
 ### Pod networking
 
 ```bash
@@ -383,3 +401,7 @@ linkerd viz edges deploy -n NS                                     # is it mTLS?
 - Fix one thing at a time and re-test: a **changing** error means progress.
 
 🎓 **Congratulations!** You've gone from "what is a network namespace?" to debugging production incidents with eBPF, Hubble, an API gateway and a service mesh. Go back to the [course home](../README.md) for the full map, and re-run any module whenever you want to touch it again.
+
+**Ready for the mastery track?** The next three modules take Calico, Cilium and eBPF apart, one command at a time.
+
+**Next →** [Module 13: Calico Deep Dive — BGP, Blocks, Fake Gateways and iptables](../13-calico-deep-dive/README.md)

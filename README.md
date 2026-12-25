@@ -21,6 +21,9 @@ Most people can `kubectl apply` a Deployment. Very few can answer:
 - How do I see **every request** in my cluster, and **why** one was dropped?
 - What does an **ingress / API gateway** add? What does a **service mesh** add?
 - It's 3 AM and checkout is down. **Where do I start?**
+- Why do `calico-node` and `kube-apiserver` have the **node's IP**, but CoreDNS doesn't?
+- How do **Calico** and **Cilium** really differ, down to the routing table and the eBPF map?
+- Can you **write your own eBPF tool** that tells you *why* the kernel dropped a packet?
 
 By the end, you'll answer all of these **from experience**, not from memory.
 
@@ -45,8 +48,16 @@ By the end, you'll answer all of these **from experience**, not from memory.
 | 10 | [**Ingress with Emissary**](./10-ingress-emissary/README.md) | 14 scenarios: path/host/header routing, **canary**, rewrites, **timeouts, retries, circuit breakers**, CORS, sticky sessions, **TLS** | 75 min |
 | 11 | [**Service mesh with Linkerd**](./11-service-mesh-linkerd/README.md) | **Sniff plaintext, then mTLS**, golden metrics, traffic splits, retries, **authorization**, rate limits, failure accrual | 75 min |
 | 12 | [**3 AM troubleshooting**](./12-troubleshooting-3am/README.md) | A step-by-step debugging method and **3 broken production incidents** to fix yourself | 45 min |
+| | **🏆 Mastery track** | | |
+| 13 | [**Calico deep dive**](./13-calico-deep-dive/README.md) | A second cluster on **Calico**: who gets which IP and why, `/26` IPAM blocks, the `169.254.1.1` fake gateway, **BGP** routes, routed vs **VXLAN** on the wire, kube-proxy's iptables, Felix policy | 90 min |
+| 14 | [**Cilium deep dive**](./14-cilium-deep-dive/README.md) | Identities → eBPF policy maps, conntrack/NAT, **kill the agent with zero packet loss**, switch **tunnel → native routing** live, **WireGuard** on the wire, the socket LB | 90 min |
+| 15 | [**eBPF with Python**](./15-ebpf-python/README.md) | Write your own tools: connection snitch, handshake stopwatch, retransmit radar, **drop detective with kernel drop reasons**, and a live **network X-ray** | 75 min |
 
-**Do the modules in order.** Each one builds on the apps and ideas of the previous ones.
+### 🎬 Watch it happen: animated packet journeys
+
+Before (or after) a module, watch the packet do it: **[Kubernetes networking, animated](https://vellankikoti.github.io/k8s-networking-zero-to-hero/animations/)**. Eleven step-by-step journeys (Pod IPs, same-node and cross-node traffic, VXLAN, Services, DNS, NetworkPolicy, NodePort, hostNetwork, Envoy, port-forward, Calico BGP) show every hop, every header change and the command that proves it in your lab. Offline? Open [`docs/animations/index.html`](docs/animations/) from your clone. [More about it](docs/animations/README.md).
+
+**Do the modules in order.** Each one builds on the apps and ideas of the previous ones. Modules 13–15 assume you finished 00–12.
 
 ---
 
@@ -59,7 +70,7 @@ By the end, you'll answer all of these **from experience**, not from memory.
 | OS | Linux, macOS, or Windows with WSL2 | Linux or macOS |
 | Docker | Docker Engine or Docker Desktop | Docker Desktop: give it 8 GB+ RAM |
 
-Tools (installed by [`scripts/install-prereqs.sh`](./scripts/install-prereqs.sh), or see [Module 00](./00-setup/README.md)): `docker`, `kind`, `kubectl`, `helm`, `cilium` CLI, `hubble` CLI, `linkerd` CLI.
+Tools: `docker`, `kind`, `kubectl`, `helm`, `cilium` CLI, `hubble` CLI (and `linkerd` CLI in Module 11). [Module 00, Step 1](./00-setup/README.md) installs them **one at a time**, explaining what each one is for and letting you try it. [`scripts/install-prereqs.sh`](./scripts/install-prereqs.sh) does the same in one go, for when you already know them.
 
 ### Tested versions
 
@@ -70,6 +81,8 @@ Tools (installed by [`scripts/install-prereqs.sh`](./scripts/install-prereqs.sh)
 | Emissary-ingress | 4.2.0 |
 | Linkerd | edge-26.12.1 (+ Gateway API v1.6.1) |
 | Tetragon | 1.8.0 |
+| Calico (Module 13) | v3.33.1 (Tigera operator) |
+| bpftrace (Module 15) | 0.20 (Ubuntu 24.04) |
 
 ---
 
@@ -78,7 +91,12 @@ Tools (installed by [`scripts/install-prereqs.sh`](./scripts/install-prereqs.sh)
 ```bash
 git clone https://github.com/vellankikoti/k8s-networking-zero-to-hero.git
 cd k8s-networking-zero-to-hero
-./scripts/install-prereqs.sh      # installs the tools only (docker, kind, kubectl, helm, cilium, hubble, linkerd)
+
+./scripts/install-prereqs.sh     # shortcut for Module 00 Step 1 (installs the CLIs)
+./scripts/setup-cluster.sh       # kind cluster + Cilium + Hubble + LoadBalancer IP pool
+
+kubectl get nodes
+cilium status
 ```
 
 Then pick a path:
@@ -152,6 +170,10 @@ To delete the lab at any time (it's only Docker containers):
 ├── 10-ingress-emissary/       14 Emissary scenarios + Helm values
 ├── 11-service-mesh-linkerd/   mTLS, splits, retries, authz, rate limit
 ├── 12-troubleshooting-3am/    3 broken incidents + solutions
+├── 13-calico-deep-dive/       second kind cluster on Calico: BGP, IPAM, VXLAN pool, Felix
+├── 14-cilium-deep-dive/       identities, policy maps, native routing, WireGuard, socket LB
+├── 15-ebpf-python/labs/       Python + bpftrace tools: snitch, stopwatch, radar, drops, X-ray
+├── docs/animations/           interactive packet-journey animations (open index.html)
 ├── docs/images/               all architecture diagrams (SVG)
 ├── docs/diagrams/             the diagram generator and its layout checker
 └── scripts/                   install, setup, cleanup

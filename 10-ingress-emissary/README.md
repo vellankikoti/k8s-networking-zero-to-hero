@@ -4,6 +4,15 @@
 
 ![Emissary architecture](../docs/images/emissary-architecture.svg)
 
+> 📥 **Landed here directly?** Get the course code first; every command below runs from the repository root:
+>
+> ```bash
+> git clone https://github.com/vellankikoti/k8s-networking-zero-to-hero.git
+> cd k8s-networking-zero-to-hero
+> ```
+>
+> No cluster yet? Build it in [Module 00](../00-setup/README.md): install each tool by hand (Step 1), then create the cluster (Steps 2–6). Already know how? `./scripts/setup-cluster.sh` does Steps 3–5 in one go.
+
 ---
 
 ## What you will learn
@@ -504,7 +513,7 @@ kubectl -n emissary port-forward deploy/emissary-ingress 8877:8877 8001:8001 &
 curl -s localhost:8877/ambassador/v0/check_ready
 ```
 
-- Open **http://localhost:8877/ambassador/v0/diag/** in a browser: every Mapping, which Host/Listener it belongs to, and **configuration errors** (the first place to look when a route "doesn't work").
+- Open **http://localhost:8877/ambassador/v0/diag/** in a browser (Killercoda / iximiuz Labs: add `--address 0.0.0.0` to the port-forward and open port `8877` in the lab's port menu, [see Module 00](../00-setup/README.md#opening-a-web-ui-from-killercoda-iximiuz-labs-or-a-remote-vm)): every Mapping, which Host/Listener it belongs to, and **configuration errors** (the first place to look when a route "doesn't work").
 - Envoy counters for our scenarios:
 
 ```bash

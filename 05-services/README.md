@@ -4,7 +4,18 @@
 
 ![A Service in front of changing Pods](../docs/images/service-clusterip.svg)
 
+> 📥 **Landed here directly?** Get the course code first; every command below runs from the repository root:
+>
+> ```bash
+> git clone https://github.com/vellankikoti/k8s-networking-zero-to-hero.git
+> cd k8s-networking-zero-to-hero
+> ```
+>
+> No cluster yet? Build it in [Module 00](../00-setup/README.md): install each tool by hand (Step 1), then create the cluster (Steps 2–6). Already know how? `./scripts/setup-cluster.sh` does Steps 3–5 in one go.
+
 ---
+
+> 🎬 **See it move first:** [How a Service IP works](https://vellankikoti.github.io/k8s-networking-zero-to-hero/animations/#service) · [From your laptop to a Pod (NodePort)](https://vellankikoti.github.io/k8s-networking-zero-to-hero/animations/#nodeport). Step through the packet's journey and watch its headers change, then come back and prove it here. (Offline: open `docs/animations/index.html` from your clone.)
 
 ## What you will learn
 

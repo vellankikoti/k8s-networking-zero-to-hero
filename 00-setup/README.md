@@ -6,24 +6,15 @@
 
 ---
 
-## Choose your path
-
-| | 🐢 **Learning path** (recommended the first time) | ⏩ **Fast path** |
-|---|---|---|
-| Who it's for | You've never built a cluster with a custom network plugin, or want to understand every piece | You've done this module before, or you're resetting the lab |
-| What you do | Follow Steps 1 → 6 below, typing each command | Step 1 (tools), then `./scripts/setup-cluster.sh`, then Step 6 |
-| What you see | The cluster **without** a network: nodes `NotReady`, CoreDNS stuck, an empty CNI folder. Then you install Cilium and watch it come alive | A finished, healthy cluster |
-| Time | ~30 min | ~5 min |
-
-> ⚠️ The fast path **skips the lesson**. If you run the script and then read Steps 3–5, your nodes will already be `Ready` and the outputs won't match. To see it all happen, start fresh with `./scripts/cleanup-all.sh` and follow the learning path.
-
----
+> 🎬 **See it move first:** [Where a Pod IP comes from](https://vellankikoti.github.io/k8s-networking-zero-to-hero/animations/#pod-ip) · [Why some Pods have the node's IP](https://vellankikoti.github.io/k8s-networking-zero-to-hero/animations/#host-network) · [Why port-forward fails in browser labs](https://vellankikoti.github.io/k8s-networking-zero-to-hero/animations/#port-forward). Step through the packet's journey and watch its headers change, then come back and prove it here. (Offline: open `docs/animations/index.html` from your clone.)
 
 ## What you will learn
 
+- [ ] What each lab tool (**docker, kind, kubectl, helm, cilium, hubble**) does, and how to install it by hand
 - [ ] What a **cluster**, a **node**, a **Pod** and a **CNI** are, in plain English
 - [ ] How **kind** fakes three "machines" using Docker containers
 - [ ] Why a brand-new cluster is **`NotReady`** until a CNI is installed
+- [ ] **Decode every IP** in the cluster: who assigns node IPs, Pod IPs and Service IPs, why some Pods share their node's IP, and how to reach each kind from outside
 - [ ] How to install **Cilium** and verify it is healthy
 - [ ] Why we run **without kube-proxy**
 
@@ -68,50 +59,295 @@ You need:
 
 ---
 
-## Step 1 — Install the tools
+## Step 1 — Get the course code and install the tools, one at a time
 
-| Tool | What it is for |
-|---|---|
-| `docker` | Runs the containers that pretend to be nodes |
-| `kind` | Creates the cluster from those containers |
-| `kubectl` | Talks to Kubernetes |
-| `helm` | Installs packaged apps (Emissary, Tetragon) |
-| `cilium` | Installs and inspects Cilium |
-| `hubble` | Watches network flows |
-| `linkerd` | Service mesh CLI (Module 11) |
-
-One command installs whatever is missing (Linux `amd64`/`arm64` or macOS). It installs **tools only**; it doesn't create a cluster:
+First, download this course to your laptop. **Every command in every module runs from this folder** (the repository root):
 
 ```bash
-chmod +x scripts/*.sh
-./scripts/install-prereqs.sh
+git clone https://github.com/vellankikoti/k8s-networking-zero-to-hero.git
+cd k8s-networking-zero-to-hero
 ```
 
-### Can your terminal talk to Docker?
+> Already cloned it earlier? Just `cd k8s-networking-zero-to-hero` and run `git pull` to get the latest version.
+
+Now you'll install **six tools by hand**, one at a time. For each one you'll learn **what it is**, **why this course needs it**, and you'll **use it once** so you know what it really does. By the end of this step you'll know what each piece of your lab is for.
+
+| # | Tool | Its job, in one line | Pizza version 🍕 |
+|---|---|---|---|
+| 1a | `docker` | Runs containers; kind uses them as fake "machines" | The land and buildings |
+| 1b | `kind` | Turns Docker containers into a Kubernetes cluster | The construction company |
+| 1c | `kubectl` | The remote control you use to talk to Kubernetes | Your phone line to head office |
+| 1d | `helm` | Installs packaged apps (charts) into the cluster | A flat-pack furniture kit |
+| 1e | `cilium` | Installs and inspects the Cilium CNI | The road-building crew's foreman |
+| 1f | `hubble` | Shows every network flow in the cluster | The traffic camera screens |
+
+**Linux and WSL2 users:** set this once. Most downloads below need your CPU architecture:
+
+```bash
+ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
+echo $ARCH          # amd64 (Intel/AMD) or arm64 (ARM, e.g. Raspberry Pi, Graviton)
+```
+
+> **Windows:** install WSL2 with Ubuntu (`wsl --install` in PowerShell), install Docker Desktop with "WSL integration" turned on, then follow the **Linux** instructions inside the Ubuntu terminal.
+>
+> **macOS:** we use [Homebrew](https://brew.sh). Install it first if `brew --version` fails.
+
+---
+
+### 1a — Docker: the land everything is built on 🐳
+
+**What it is.** Docker runs **containers**: processes that get their own filesystem, their own network namespace and their own process list, but **share the host's Linux kernel**.
+
+**Why this course needs it.** kind (next step) doesn't create virtual machines. It starts **one Docker container per Kubernetes node**. Every "node" in your cluster is a container, and every Pod runs *inside* those containers.
+
+**Install it:**
+
+| OS | How |
+|---|---|
+| Linux | `curl -fsSL https://get.docker.com \| sudo sh` (Docker's official install script), then `sudo systemctl enable --now docker` |
+| macOS | Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or OrbStack / Colima). In Settings → Resources give it **8 GB RAM or more** |
+| Windows | Docker Desktop with WSL2 integration (see above) |
+
+**Linux only: can you use Docker without `sudo`?** Check first: on many lab VMs and cloud images this is already set up, and then there's nothing to do.
 
 ```bash
 docker ps
 ```
 
-If you see a (possibly empty) table, you're good. If you see **`permission denied while trying to connect to the Docker daemon socket`**, here's why, and the fix:
+| What you see | Meaning | Do this |
+|---|---|---|
+| `CONTAINER ID   IMAGE ...` (a table, maybe empty) | ✅ You already have access | Nothing. Skip to **Check it** below |
+| `permission denied while trying to connect to the Docker daemon socket` | Your user isn't allowed to use Docker yet | Do the two steps below |
+| `Cannot connect to the Docker daemon` | Docker isn't running | `sudo systemctl start docker`, then check again |
 
-- Docker is controlled through a file, `/var/run/docker.sock`, which belongs to the **`docker` group**. Run `ls -l /var/run/docker.sock` to see it.
-- The install script added you to that group. But a shell picks up its groups **once, when it logs in**. Your current terminal started before the change, so it still doesn't have that group. Compare `id -nG` (this shell) with `id -nG $USER` (your account).
-- Fix: start a fresh login shell, then go back to the repo:
+**Why "permission denied"?** The Docker daemon listens on a socket file, `/var/run/docker.sock`. Look at who may use it:
 
-  ```bash
-  exec sudo -iu $USER
-  cd ~/k8s-networking-zero-to-hero      # or wherever you cloned it
-  docker ps
-  ```
+```bash
+ls -l /var/run/docker.sock
+```
 
-  Logging out and back in works too.
+```text
+srw-rw---- 1 root docker 0 Dec 11 10:00 /var/run/docker.sock
+```
 
-If instead you see **`Cannot connect to the Docker daemon`**, Docker isn't running: `sudo systemctl start docker` (Linux) or start Docker Desktop (macOS/Windows).
+`rw-rw----` + `root docker`: only `root` and members of the **`docker` group** can read and write it. So:
 
-### Check every tool
+1. **Add yourself to the group:**
 
+   ```bash
+   sudo usermod -aG docker $USER
+   id -nG                     # 🤔 "docker" is NOT in the list yet!
+   ```
 
+2. **Start a fresh login session so it takes effect.** Linux gives a process its groups **when you log in**, and your current shell was started before the change. `usermod` updated the user database, not your running shell. Pick one:
+
+   ```bash
+   exec sudo -iu $USER        # replaces this shell with a fresh login (you just used sudo, so this works)
+   cd ~/k8s-networking-zero-to-hero    # a fresh login starts in your home folder: go back to the course
+   ```
+
+   or simply **log out and log back in** (close the SSH session / terminal and open a new one).
+
+   ```bash
+   id -nG                     # now "docker" is in the list
+   docker ps                  # and this works without sudo
+   ```
+
+> 💡 You may have read about `newgrp docker` elsewhere. It does the same thing, but it lives in the `login` package, which isn't installed on many minimal images (you get `newgrp: command not found`). `exec sudo -iu $USER` (or logging out and in) works on any machine where you have `sudo`.
+
+> ⚠️ Being in the `docker` group is effectively **root access** (you can start a container that mounts `/`). Fine on your own lab machine, never something to hand out casually on shared servers.
+
+**Check it:**
+
+```bash
+docker version --format 'client {{.Client.Version}} / server {{.Server.Version}}'
+docker run --rm hello-world | head -3
+```
+
+If you see `Cannot connect to the Docker daemon`, the server part isn't running (start Docker Desktop, or `sudo systemctl start docker`). If you see `permission denied ... docker.sock`, your current shell doesn't have the `docker` group yet: redo step 2 above (`exec sudo -iu $USER`, or log out and in).
+
+**🧪 Feel it: containers share your kernel.** Ask a container which kernel it runs on, then ask your machine:
+
+```bash
+docker run --rm alpine uname -r
+uname -r                              # on macOS/Windows: compare with `docker info --format '{{.KernelVersion}}'`
+```
+
+Same kernel version. A container isn't a mini computer, it's a fenced-off process on **one shared kernel**. Remember this: it's why, in Module 07, an eBPF program loaded on one kind "node" is visible from all of them.
+
+---
+
+### 1b — kind: Kubernetes IN Docker 🏗️
+
+**What it is.** `kind` creates a Kubernetes cluster where each node is a Docker container. Inside each container it runs `containerd`, the `kubelet` and (on the control-plane node) the API server, etcd, scheduler and controller manager. It uses `kubeadm`, the same tool used to build real clusters.
+
+**Why this course needs it.** A real 3-node cluster on your laptop in about a minute, for free, that you can delete and rebuild whenever you break it (you will!).
+
+**Install it** (on Linux we also **check the download's SHA-256 checksum**: a habit worth having for every binary you put on a machine):
+
+```bash
+# Linux / WSL2 (official release binary + its checksum)
+curl -fsSLO "https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-${ARCH}"
+curl -fsSLO "https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-${ARCH}.sha256sum"
+sha256sum --check kind-linux-${ARCH}.sha256sum                  # must print: kind-linux-...: OK
+sudo install -m 0755 kind-linux-${ARCH} /usr/local/bin/kind
+rm kind-linux-${ARCH}*
+
+# macOS
+brew install kind
+```
+
+**Check it:**
+
+```bash
+kind version
+kind get clusters
+```
+
+```text
+kind v0.33.0 go1.26.7 linux/amd64
+No kind clusters found.
+```
+
+No clusters yet: you'll create one in Step 3 and then see it with `docker ps`.
+
+---
+
+### 1c — kubectl: your remote control for Kubernetes 🎮
+
+**What it is.** `kubectl` is a **client**. It never runs containers itself: it sends HTTPS requests to the cluster's **API server** and prints the answers. Every `kubectl get pods` is a `GET /api/v1/namespaces/default/pods` behind the scenes.
+
+**Why this course needs it.** It's how you'll create, inspect, break and fix everything.
+
+**Install it** (on Linux we **verify the download's checksum** again: it proves the file wasn't corrupted or swapped on the way):
+
+```bash
+# Linux / WSL2
+KUBECTL_VERSION=$(curl -fsSL https://dl.k8s.io/release/stable.txt)
+curl -fsSLO "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${ARCH}/kubectl"
+curl -fsSLO "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${ARCH}/kubectl.sha256"
+echo "$(cat kubectl.sha256)  kubectl" | sha256sum --check      # must print: kubectl: OK
+sudo install -m 0755 kubectl /usr/local/bin/kubectl
+rm kubectl kubectl.sha256
+
+# macOS
+brew install kubectl
+```
+
+**Check it:**
+
+```bash
+kubectl version --client
+kubectl config get-contexts
+```
+
+```text
+Client Version: v1.37.4
+Kustomize Version: v5.8.1
+CURRENT   NAME   CLUSTER   AUTHINFO   NAMESPACE
+```
+
+The second command prints an empty table: `kubectl` doesn't know any cluster yet. Its address book lives in **`~/.kube/config`** (the *kubeconfig*). In Step 3, kind will write your cluster's address and credentials there, and `kubectl` will suddenly "know" your cluster. Nothing else connects them.
+
+> 💡 **See the API calls yourself** once your cluster exists: `kubectl get nodes -v=6` prints every HTTP request kubectl makes.
+
+---
+
+### 1d — Helm: the package manager for Kubernetes 📦
+
+**What it is.** A Kubernetes app is often dozens of YAML files (Deployments, Services, RBAC, CRDs…). A **Helm chart** packages them as templates plus a `values.yaml` of settings. `helm install` fills in the templates with your values and applies the result.
+
+**Why this course needs it.** Emissary-ingress (Module 10), Tetragon (Module 07) and Prometheus/Grafana (Module 08) are installed as Helm charts. The `cilium` CLI also uses Helm internally: every `--set` you'll pass in Step 4 is a Helm value.
+
+**Install it:**
+
+```bash
+# Linux / WSL2 (Helm's official installer script: downloads, verifies and installs the binary)
+curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-4 | bash
+
+# macOS
+brew install helm
+```
+
+**Check it:**
+
+```bash
+helm version --short
+```
+
+> 🧠 Helm runs entirely on your laptop. There's no Helm server in the cluster. It renders YAML and sends it to the API server, just like `kubectl apply` would. It remembers each install as a "release" stored in a Secret in the cluster (`helm list -A` shows them).
+
+---
+
+### 1e — cilium CLI: the road crew's foreman 🐝
+
+**What it is.** The `cilium` command on your laptop **installs, configures and checks** Cilium. It is **not** Cilium itself: the real Cilium (the agent that loads eBPF into the kernel) runs as Pods inside the cluster. You'll meet the agent's own tool, `cilium-dbg`, in Modules 05–14.
+
+**Why this course needs it.** `cilium install` (Step 4), `cilium status`, `cilium config view`, `cilium connectivity test` and `cilium hubble port-forward` are all used throughout the course.
+
+**Install it** (Linux, with checksum check):
+
+```bash
+# Linux / WSL2
+CILIUM_CLI_VERSION=$(curl -fsSL https://raw.githubusercontent.com/cilium/cilium-cli/main/stable.txt)
+curl -fsSLO "https://github.com/cilium/cilium-cli/releases/download/${CILIUM_CLI_VERSION}/cilium-linux-${ARCH}.tar.gz"
+curl -fsSLO "https://github.com/cilium/cilium-cli/releases/download/${CILIUM_CLI_VERSION}/cilium-linux-${ARCH}.tar.gz.sha256sum"
+sha256sum --check cilium-linux-${ARCH}.tar.gz.sha256sum            # must print: ...: OK
+sudo tar xzvfC cilium-linux-${ARCH}.tar.gz /usr/local/bin
+rm cilium-linux-${ARCH}.tar.gz*
+
+# macOS
+brew install cilium-cli
+```
+
+**Check it:**
+
+```bash
+cilium version --client
+```
+
+```text
+cilium-cli: v0.20.3 compiled with go1.27.3 on linux/amd64
+cilium image (default): v1.20.3
+cilium image (stable): v1.20.5
+```
+
+> 🧠 Two different version numbers: **`v0.20.3`** is the tool, **`v1.20.3`** is the Cilium it installs by default. In Step 4 we pin `--version 1.20.3` so everyone in the course runs the same Cilium, even when a newer "stable" one appears.
+
+---
+
+### 1f — hubble CLI: the traffic camera screens 🔭
+
+**What it is.** Hubble is Cilium's observability layer. The Cilium agent on each node records every network flow; **Hubble Relay** collects them cluster-wide; the **`hubble` CLI** on your laptop connects to Relay and shows you the flows: who talked to whom, on which port, and whether it was **forwarded or dropped** (and why).
+
+**Why this course needs it.** From Module 03 on, `hubble observe` is how you'll *see* packets you're reasoning about. In Modules 09 and 12 it's how you'll find out why traffic was dropped.
+
+**Install it** (same pattern as the cilium CLI):
+
+```bash
+# Linux / WSL2
+HUBBLE_VERSION=$(curl -fsSL https://raw.githubusercontent.com/cilium/hubble/main/stable.txt)
+curl -fsSLO "https://github.com/cilium/hubble/releases/download/${HUBBLE_VERSION}/hubble-linux-${ARCH}.tar.gz"
+curl -fsSLO "https://github.com/cilium/hubble/releases/download/${HUBBLE_VERSION}/hubble-linux-${ARCH}.tar.gz.sha256sum"
+sha256sum --check hubble-linux-${ARCH}.tar.gz.sha256sum
+sudo tar xzvfC hubble-linux-${ARCH}.tar.gz /usr/local/bin
+rm hubble-linux-${ARCH}.tar.gz*
+
+# macOS
+brew install hubble
+```
+
+**Check it:**
+
+```bash
+hubble version
+```
+
+> There's nothing to watch yet: no cluster, no Cilium, no Relay. You'll connect it in Module 03 with `cilium hubble port-forward &`.
+
+---
+
+### ✅ Checkpoint: your toolbox
 
 ```bash
 docker version --format '{{.Server.Version}}'
@@ -121,6 +357,12 @@ helm version --short
 cilium version --client
 hubble version
 ```
+
+Six answers, no errors. Can you say in one sentence what each tool does, and which ones run **on your laptop** versus **inside the cluster**? (Answer: all six run on your laptop. Inside the cluster you'll soon have the kubelet, the API server, the Cilium agent and Hubble Relay, which are what `kubectl`, `cilium` and `hubble` talk to.)
+
+> 🔗 **One more tool later:** the `linkerd` CLI is only needed in Module 11, and that module shows how to install it.
+
+> ⏩ **Rebuilding your laptop, or already know all this?** [`scripts/install-prereqs.sh`](../scripts/install-prereqs.sh) runs the same installs in one go. Read it first: it's the commands above, plus checks that skip tools you already have.
 
 ---
 
@@ -184,6 +426,47 @@ k8s-net-hero-worker          NotReady   <none>          v1.37.0   172.18.0.4
 k8s-net-hero-worker2         NotReady   <none>          v1.37.0   172.18.0.2
 ```
 
+### 🤔 Where did these node IPs come from?
+
+Kubernetes did **not** choose them. Your nodes are Docker containers, so **Docker** gave them addresses from its `kind` network, the same way your home Wi-Fi router gives your phone an IP:
+
+```bash
+docker network inspect kind -f '{{range .IPAM.Config}}{{.Subnet}}  gateway {{.Gateway}}{{"\n"}}{{end}}'
+for n in $(kind get nodes --name k8s-net-hero); do
+  echo "$n  $(docker inspect -f '{{.NetworkSettings.Networks.kind.IPAddress}}' $n)"
+done
+```
+
+```text
+172.18.0.0/16  gateway 172.18.0.1
+fc00:f853:ccd:e793::/64  gateway fc00:f853:ccd:e793::1
+k8s-net-hero-control-plane  172.18.0.3
+k8s-net-hero-worker  172.18.0.4
+k8s-net-hero-worker2  172.18.0.2
+```
+
+- `172.18.0.1` is the gateway (your laptop's side of the Docker network).
+- The nodes get the next free addresses, `.2`, `.3`, `.4`, in the order their containers happened to start. kind starts them at the same time, so **which node gets which number is random**. Yours may differ from the screenshots in this course; always check your own.
+
+> 🏢 **On real servers** this is your datacenter or cloud network (DHCP, an AWS VPC subnet…). Kubernetes never picks node IPs; it just reads them (`kubectl get nodes -o wide` → `INTERNAL-IP`).
+
+### 🤔 The Pod address book is already split, before any CNI
+
+Even though nothing can use them yet, Kubernetes already cut the Pod network (`podSubnet: 10.244.0.0/16` in `kind-config.yaml`) into **one `/24` slice per node**. The **kube-controller-manager** did it when each node joined:
+
+```bash
+kubectl get nodes -o custom-columns=NODE:.metadata.name,NODE_IP:.status.addresses[0].address,POD_SLICE:.spec.podCIDR
+```
+
+```text
+NODE                         NODE_IP      POD_SLICE
+k8s-net-hero-control-plane   172.18.0.3   10.244.0.0/24
+k8s-net-hero-worker          172.18.0.4   10.244.1.0/24
+k8s-net-hero-worker2         172.18.0.2   10.244.2.0/24
+```
+
+🍕 Every pizza shop now owns a block of 256 phone numbers, but no phone lines are installed yet. Installing the lines is the CNI's job (Step 4).
+
 ### 🤔 Why `NotReady`?
 
 Ask the node itself:
@@ -201,6 +484,8 @@ kubectl get pods -n kube-system -o wide
 ```
 
 `coredns-...` Pods are **`Pending`**: they cannot get an IP address yet. Also notice: there is **no `kube-proxy`** Pod at all. That's on purpose.
+
+But look again: `etcd`, `kube-apiserver`, `kube-scheduler` and `kube-controller-manager` are already **`Running`, with an IP**: the **node's** IP (`172.18.0.x`). How can they have an IP when there's no CNI? Hold that question; Step 4b answers it.
 
 Peek inside a node to prove the CNI folder is empty:
 
@@ -262,13 +547,26 @@ cilium status --wait
 kubectl get pods -n kube-system -o wide
 ```
 
-| Pod | Runs on | Job |
-|---|---|---|
-| `cilium-xxxxx` (DaemonSet) | **every** node | The agent: loads eBPF programs into the kernel, gives Pods IPs, enforces policy |
-| `cilium-envoy-xxxxx` (DaemonSet) | every node | An Envoy proxy used for Layer-7 (HTTP) policy and visibility |
-| `cilium-operator-...` | one node | Cluster-wide housekeeping (IP pools, garbage collection) |
-| `hubble-relay-...` | one node | Collects flows from all nodes for the `hubble` CLI |
-| `hubble-ui-...` | one node | The web UI with a live service map |
+| Pod | Kind | Runs on | IP it shows | Job |
+|---|---|---|---|---|
+| `cilium-xxxxx` | DaemonSet | **every** node | its **node's** IP | The agent: loads eBPF programs into the kernel, gives Pods IPs, enforces policy |
+| `cilium-envoy-xxxxx` | DaemonSet | every node | its **node's** IP | An Envoy proxy for Layer-7 (HTTP) policy and visibility (see below) |
+| `cilium-operator-...` | Deployment | one node | that **node's** IP | Cluster-wide housekeeping (IP pools, garbage collection) |
+| `hubble-relay-...` | Deployment | one node | a **Pod** IP (`10.244.x.x`) | Collects flows from all nodes for the `hubble` CLI |
+| `hubble-ui-...` | Deployment | one node | a **Pod** IP | The web UI with a live service map |
+| `coredns-...` | Deployment | was `Pending`, now `Running` | a **Pod** IP | The cluster's DNS server, finally able to get an IP |
+
+Two kinds of IP in one list. Step 4b explains exactly why.
+
+> **🧠 What is `cilium-envoy`?** Cilium's eBPF programs are great at Layers 3–4 (IPs, ports, allow/drop), but reading a whole HTTP request (method, path, headers) is a job for a full proxy. So Cilium runs **one [Envoy](https://www.envoyproxy.io/) proxy per node**. eBPF sends it **only** the connections that match an HTTP-level policy (Module 09) or that you asked to see at Layer 7 (Module 08); everything else never touches it.
+>
+> ```text
+> pod-a ──► eBPF on pod-a's cable
+>             ├─ no L7 rule ─────────────────────────────► pod-b      (most traffic)
+>             └─ L7 rule ──► cilium-envoy (same node) ──► pod-b      reads "GET /menu": allow / 403
+> ```
+>
+> It's a **separate DaemonSet** (since Cilium 1.16) so it can be restarted, upgraded and resource-limited without touching the agent. Compare: a service mesh like Linkerd (Module 11) puts a proxy **inside every Pod**; Cilium shares **one per node**.
 
 Now look at the nodes again:
 
@@ -294,6 +592,304 @@ docker exec k8s-net-hero-worker ls /etc/cni/net.d/
 ```
 
 That file tells the kubelet: *"when you create a Pod, call the `cilium-cni` binary to plug it into the network."* Module 02 shows exactly what that plug-in does.
+
+---
+
+## Step 4b — Decode every IP address in your cluster 🗺️
+
+Run this and really **look** at the IP column:
+
+```bash
+kubectl get pods -n kube-system -o wide
+```
+
+Here's a real run (yours will have different numbers, same pattern):
+
+```text
+NAME                                                 READY   STATUS    IP             NODE
+cilium-8svjj                                         1/1     Running   172.18.0.2     k8s-net-hero-worker
+cilium-cvjwq                                         1/1     Running   172.18.0.4     k8s-net-hero-control-plane
+cilium-df2ps                                         1/1     Running   172.18.0.3     k8s-net-hero-worker2
+cilium-envoy-8nq97                                   1/1     Running   172.18.0.3     k8s-net-hero-worker2
+cilium-envoy-9bnnm                                   1/1     Running   172.18.0.2     k8s-net-hero-worker
+cilium-envoy-ttzkt                                   1/1     Running   172.18.0.4     k8s-net-hero-control-plane
+cilium-operator-5567b69dbc-blbxd                     1/1     Running   172.18.0.3     k8s-net-hero-worker2
+coredns-559f6c778d-c26rh                             1/1     Running   10.244.0.146   k8s-net-hero-control-plane
+coredns-559f6c778d-wdfq4                             1/1     Running   10.244.0.106   k8s-net-hero-control-plane
+etcd-k8s-net-hero-control-plane                      1/1     Running   172.18.0.4     k8s-net-hero-control-plane
+hubble-relay-6cd684f4dc-hwqf2                        1/1     Running   10.244.1.51    k8s-net-hero-worker
+hubble-ui-7b5f75765b-zhk2z                           2/2     Running   10.244.1.137   k8s-net-hero-worker
+kube-apiserver-k8s-net-hero-control-plane            1/1     Running   172.18.0.4     k8s-net-hero-control-plane
+kube-controller-manager-k8s-net-hero-control-plane   1/1     Running   172.18.0.4     k8s-net-hero-control-plane
+kube-scheduler-k8s-net-hero-control-plane            1/1     Running   172.18.0.4     k8s-net-hero-control-plane
+```
+
+Three questions everyone asks, and almost nobody answers:
+
+1. Why do **CoreDNS and Hubble** have `10.244.x.x` IPs, but everything else has `172.18.0.x`?
+2. Why do **so many Pods have the same IP** as their node? Don't they clash?
+3. If they share one IP, **how does anyone reach them** from outside?
+
+By the end of this step you'll answer all three from evidence, not memory.
+
+![Three address systems in one cluster](../docs/images/ip-address-map.svg)
+
+### The big idea: three address systems, three different "owners"
+
+| Range | Handed out by | Given to | Pizza version 🍕 |
+|---|---|---|---|
+| `172.18.0.0/16` | **Docker** (Step 3) | the **nodes** | each shop's street address |
+| `10.244.0.0/16` | **Kubernetes** cuts one `/24` per node; **Cilium** picks each Pod's IP from its node's slice | **normal Pods** | a phone number for each cooking station |
+| `10.96.0.0/16` | the **API server** | **Services** (Module 05) | the chain's hotline number: it rings a station, but no station *is* it |
+
+Now let's prove each part.
+
+### 1. Normal Pods get an IP from their node's slice
+
+Put the slices from Step 3 next to the Pod IPs:
+
+```bash
+kubectl get nodes -o custom-columns=NODE:.metadata.name,POD_SLICE:.spec.podCIDR
+kubectl get pods -n kube-system -o wide | grep -E "coredns|hubble"
+```
+
+| Pod | IP | Node | That node's slice | Match? |
+|---|---|---|---|---|
+| coredns-…c26rh | 10.244.**0**.146 | control-plane | 10.244.**0**.0/24 | ✅ |
+| coredns-…wdfq4 | 10.244.**0**.106 | control-plane | 10.244.**0**.0/24 | ✅ |
+| hubble-relay | 10.244.**1**.51 | worker | 10.244.**1**.0/24 | ✅ |
+| hubble-ui | 10.244.**1**.137 | worker | 10.244.**1**.0/24 | ✅ |
+
+The **third number tells you the node**; the last number is just a free address Cilium picked. Cilium keeps a record of every Pod IP it handed out:
+
+```bash
+kubectl get ciliumendpoints -n kube-system
+```
+
+So **CoreDNS isn't in "a different network"**: it's a completely ordinary Pod, exactly like Hubble and every app you'll deploy. It was `Pending` in Step 3 because it needed this Pod IP, and only a CNI can provide one. It's the *other* Pods that are special.
+
+### 2. The special ones use the node's own network (`hostNetwork: true`)
+
+Ask Kubernetes which Pods have the flag:
+
+```bash
+kubectl get pods -n kube-system -o custom-columns=POD:.metadata.name,IP:.status.podIP,HOST_NETWORK:.spec.hostNetwork
+```
+
+```text
+POD                                                  IP             HOST_NETWORK
+cilium-8svjj                                         172.18.0.2     true
+cilium-envoy-9bnnm                                   172.18.0.2     true
+cilium-operator-5567b69dbc-blbxd                     172.18.0.3     true
+coredns-559f6c778d-c26rh                             10.244.0.146   <none>
+etcd-k8s-net-hero-control-plane                      172.18.0.4     true
+hubble-relay-6cd684f4dc-hwqf2                        10.244.1.51    <none>
+kube-apiserver-k8s-net-hero-control-plane            172.18.0.4     true
+...
+```
+
+`hostNetwork: true` means: **"don't build me a private network. Run me directly in the node's."** Such a Pod gets no cable and no Pod IP. It *is* just a process on the node, so Kubernetes shows the node's address.
+
+Why each of them needs it:
+
+| Pods | Why they can't use a normal Pod IP |
+|---|---|
+| `etcd`, `kube-apiserver`, `kube-scheduler`, `kube-controller-manager` | The cluster's brain. They run **before any CNI exists** (they were `Running` in Step 3!). Cilium needs the API server to start, so the API server can't wait for Cilium. kubeadm starts them as **static Pods** from files on the control-plane node: `docker exec k8s-net-hero-control-plane ls /etc/kubernetes/manifests/` |
+| `cilium` (one per node) | It **builds** the Pod network: cables, routes, eBPF. You can't stand on a road while you're still paving it. |
+| `cilium-envoy` (one per node) | It has to catch traffic on the node itself. |
+| `cilium-operator` | Hands out IP ranges and cleans up. It must work even when Pod networking is broken. |
+
+> 🍕 The shop's own staff (manager, phone engineer) live **inside the shop building** and use the shop's street address. Customers (normal Pods) each get their own phone number.
+
+Prove it with network namespaces. Every network namespace has an ID number; same number = same network:
+
+```bash
+CP=k8s-net-hero-control-plane
+# crictl talks to the node's container runtime: find a container's process ID (PID)
+pid_of() { docker exec $CP sh -c "crictl inspect -o go-template --template '{{.info.pid}}' \$(crictl ps -q --name $1 | head -1)"; }
+
+docker exec $CP readlink /proc/1/ns/net                              # the node itself
+docker exec $CP readlink /proc/$(pid_of kube-apiserver)/ns/net        # the API server
+docker exec $CP readlink /proc/$(pid_of coredns)/ns/net               # CoreDNS
+```
+
+```text
+net:[4026532298]      ← node
+net:[4026532298]      ← kube-apiserver: SAME → it lives in the node's network
+net:[4026532511]      ← coredns: DIFFERENT → its own private network with its own IP
+```
+
+> 💡 **Rule of thumb for any cluster:** a Pod whose IP equals its node's IP is `hostNetwork: true`. Every other Pod IP came from the CNI, out of that node's slice. [Module 02, Step 7](../02-pod-networking/README.md) has you create your own hostNetwork Pod and break it.
+
+### 3. Many Pods, one IP: why don't they clash?
+
+On the control-plane node, `etcd`, `kube-apiserver`, `kube-scheduler`, `kube-controller-manager`, `cilium` and `cilium-envoy` **all** show `172.18.0.4`. They don't clash because **each one listens on its own port**. One IP is a building's street address; ports are the apartment numbers.
+
+See who lives in which apartment:
+
+```bash
+docker exec k8s-net-hero-control-plane ss -tlnp | awk '{print $4, $6}' | sort -u | grep -v "^Local"
+```
+
+You'll see lines like these (process names in `users:((...))`):
+
+| Port | Who | What it's for |
+|---|---|---|
+| `6443` | kube-apiserver | the Kubernetes API (everything `kubectl` does) |
+| `2379`, `2380` | etcd | the cluster database (clients, and other etcd members) |
+| `10250` | kubelet | the node agent's API (`kubectl logs`/`exec` go through it) |
+| `10257` | kube-controller-manager | its health/metrics endpoint |
+| `10259` | kube-scheduler | its health/metrics endpoint |
+| `4240` | cilium-agent | node-to-node health checks |
+| `4244` | cilium-agent | Hubble server (Hubble Relay collects flows from here) |
+| `9962`, `9963`, `9964` | cilium-agent, cilium-operator, cilium-envoy | Prometheus metrics (Module 08) |
+
+> ⚠️ Two hostNetwork Pods **can never use the same port on the same node**. That's why there is exactly one `cilium` Pod per node, and why you should use `hostNetwork` only for infrastructure.
+
+### 4. How do you reach these Pods from outside?
+
+It depends on which kind of IP the Pod has.
+
+**A) The API server (`172.18.0.4:6443`, hostNetwork).** You already do this every time you run `kubectl`. kind published that port on your laptop:
+
+```bash
+kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}'; echo
+docker port k8s-net-hero-control-plane
+```
+
+```text
+https://127.0.0.1:41235
+6443/tcp -> 127.0.0.1:41235
+```
+
+`kubectl` → `127.0.0.1:41235` on your laptop → Docker forwards it → `172.18.0.4:6443` → the API server. (On real clusters there's usually a load balancer in front of the control-plane nodes instead.) Try it without kubectl:
+
+```bash
+curl -sk https://127.0.0.1:$(docker port k8s-net-hero-control-plane 6443/tcp | cut -d: -f2)/version
+```
+
+**B) Other hostNetwork Pods (`172.18.0.x:<port>`).** Anything that can reach the **node's IP** can reach them. On **Linux**, your laptop sits on the `kind` Docker network, so it works directly:
+
+```bash
+curl -sk https://172.18.0.4:6443/version      # use YOUR control-plane IP
+```
+
+On **macOS/Windows** the `172.18.x` network lives inside Docker's VM; go through a container on that network instead:
+
+```bash
+docker run --rm --network kind nicolaka/netshoot curl -sk https://172.18.0.4:6443/version
+```
+
+> ⚠️ This is why, in production, node firewalls/security groups matter so much: hostNetwork Pods are reachable on the node's real IP.
+
+**C) Normal Pods (`10.244.x.x`, like CoreDNS and Hubble UI).** You **don't** reach them directly from outside. Pod IPs exist only inside the cluster, and they **change** every time a Pod is recreated (Module 04 makes you suffer this on purpose). There are three proper doors:
+
+| Door | Example | Used for | Module |
+|---|---|---|---|
+| `kubectl port-forward` | `kubectl -n kube-system port-forward svc/hubble-ui 12000:80` → <http://localhost:12000> (browser lab? [see below](#opening-a-web-ui-from-killercoda-iximiuz-labs-or-a-remote-vm)) | debugging, admin UIs | 08 |
+| A **Service** (NodePort / LoadBalancer) | port `31100` on your laptop (mapped in `kind-config.yaml`) | real traffic | 05 |
+| **Ingress / API gateway** | Emissary on port `31211` | HTTP routing by host/path | 10 |
+
+### Opening a web UI from Killercoda, iximiuz Labs or a remote VM
+
+`port-forward` "works" there, but the browser shows nothing. Read the output again:
+
+```text
+Forwarding from 127.0.0.1:12000 -> 8081
+Forwarding from [::1]:12000 -> 8081
+```
+
+`127.0.0.1` is the **loopback** address: it only accepts connections that start **on the same machine**. On your own laptop that's fine, because the browser is on that machine. In a browser-based lab it isn't:
+
+```text
+ Your browser ──► lab proxy (https://...-12000.killercoda.com) ──► VM's network card (eth0) :12000 ──✗ nobody listening there
+                                                                    VM's loopback 127.0.0.1:12000 ──► kubectl ──► hubble-ui Pod
+```
+
+The lab's proxy reaches the VM through its network card, not through loopback, so it never finds `kubectl`. Same networking lesson as Step 4b: **an address you listen on decides who can reach you.**
+
+**1. Prove it is the listen address, not the UI.** Inside the VM:
+
+```bash
+kubectl -n kube-system port-forward svc/hubble-ui 12000:80 &
+sleep 2
+curl -s -o /dev/null -w "from the VM itself: %{http_code}\n" http://127.0.0.1:12000/
+ss -tlnp | grep 12000
+```
+
+```text
+from the VM itself: 200
+LISTEN 0  4096   127.0.0.1:12000   0.0.0.0:*   users:(("kubectl",pid=4321,fd=8))
+LISTEN 0  4096       [::1]:12000      [::]:*   users:(("kubectl",pid=4321,fd=9))
+```
+
+`200` = the UI is fine. `127.0.0.1:12000` = it's only listening on loopback.
+
+**2. Listen on every interface instead.** Stop it and start it again with `--address 0.0.0.0`:
+
+```bash
+kill %1
+kubectl -n kube-system port-forward --address 0.0.0.0 svc/hubble-ui 12000:80 &
+sleep 2
+ss -tlnp | grep 12000
+```
+
+```text
+LISTEN 0  4096   0.0.0.0:12000   0.0.0.0:*   users:(("kubectl",pid=4388,fd=8))
+```
+
+`0.0.0.0` = "any address this machine has", including `eth0`, which is where the proxy arrives.
+
+**3. Open the port in the lab's UI.**
+
+| Where you are | How to open port `12000` |
+|---|---|
+| **Killercoda** | Top-right menu (☰) → **Traffic / Ports** → type `12000` → **Access**. A new tab opens on a URL like `https://<id>-12000.<region>.killercoda.com`. |
+| **iximiuz Labs** | In the playground, use the machine's menu → **Expose HTTP port** (or the **+** next to the tabs) → `12000`, then open the link it gives you. |
+| **Remote VM over SSH** (cloud, Multipass, a server) | Skip `--address`. From your laptop: `ssh -L 12000:127.0.0.1:12000 <user>@<vm>`, keep the session open, browse `http://localhost:12000`. The tunnel arrives on the VM's loopback, so the default is right. |
+
+The same recipe works for every UI in the course. Only the Service and the port change:
+
+| UI | Command (add `--address 0.0.0.0` in a browser lab) | Port to open | Module |
+|---|---|---|---|
+| Hubble UI | `kubectl -n kube-system port-forward svc/hubble-ui 12000:80` | 12000 | 08 |
+| Prometheus | `kubectl -n cilium-monitoring port-forward svc/prometheus 9090:9090` | 9090 | 08 |
+| Grafana | `kubectl -n cilium-monitoring port-forward svc/grafana 3000:3000` | 3000 | 08 |
+| Emissary diagnostics | `kubectl -n emissary port-forward deploy/emissary-ingress 8877:8877` | 8877 | 10 |
+| Calico Whisker | `kubectl -n calico-system port-forward svc/whisker 8081:8081` | 8081 | 13 |
+
+> ⚠️ `0.0.0.0` means **anyone who can reach the VM** can reach the UI. That's fine on a throwaway lab VM. On a cloud VM with a public IP, use the SSH tunnel instead. It's the same reason hostNetwork Pods need firewalls (B above).
+
+> 💡 The `hubble` **CLI** (`cilium hubble port-forward &`) doesn't need any of this: the CLI runs on the VM itself, so loopback is exactly right.
+
+Even inside the cluster, nobody uses CoreDNS's Pod IP. Pods use its **Service** IP, from the third address system:
+
+```bash
+kubectl -n kube-system get svc kube-dns
+kubectl run dnscheck --rm -it --restart=Never --image=busybox:1.36 -- cat /etc/resolv.conf
+```
+
+```text
+NAME       TYPE        CLUSTER-IP   EXTERNAL-IP   PORT(S)
+kube-dns   ClusterIP   10.96.0.10   <none>        53/UDP,53/TCP,9153/TCP
+
+search default.svc.cluster.local svc.cluster.local cluster.local
+nameserver 10.96.0.10
+options ndots:5
+```
+
+Every Pod is told *"your DNS server is `10.96.0.10`"*: a stable Service IP that stays the same no matter how often the CoreDNS Pods (and their `10.244` IPs) are replaced. Modules 05 and 06 take this apart.
+
+### ✅ The whole picture
+
+| What | Example | Range | Assigned by | Reachable from |
+|---|---|---|---|---|
+| Node | `172.18.0.2`, `.3`, `.4` | `172.18.0.0/16` | Docker (real clusters: your network/cloud) | the node network |
+| hostNetwork Pod | `kube-apiserver`, `etcd`, `cilium` | = its node's IP | nobody: it *uses* the node's | the node network, on its own port |
+| Normal Pod | `coredns` `10.244.0.146` | `10.244.0.0/16`, a `/24` per node | Kubernetes slices it, **Cilium** picks the IP | inside the cluster only |
+| Service | `kube-dns` `10.96.0.10` | `10.96.0.0/16` | the API server | inside the cluster (NodePort/LB/Ingress to go outside) |
+
+> 🧪 **Test yourself:** look at your own `kubectl get pods -A -o wide`. For every Pod, say out loud which of the four rows it belongs to and why. If you can do that for any cluster you ever log in to, you understand more about Kubernetes addressing than most people running it in production.
 
 ---
 
@@ -352,16 +948,25 @@ cilium connectivity test
 
 ---
 
-## Rebuilding the lab later
+## Two ways to build it — pick one
 
-Broke something beyond repair, or want to start a module from a clean cluster?
+| | **A. Learn it (recommended first time)** | **B. Speed run** |
+|---|---|---|
+| For | You want to understand *why* each step exists | You already know kind + CNI + Cilium, or you're rebuilding after a cleanup |
+| How | Follow **Steps 2 → 6** above, typing every command | `./scripts/setup-cluster.sh` |
+| You will see | Nodes `NotReady` → you install Cilium → nodes `Ready` | The same journey, narrated, in ~3 minutes |
 
 ```bash
-./scripts/cleanup-all.sh      # deletes the cluster (just 3 Docker containers) in seconds
-./scripts/setup-cluster.sh    # fast path: Steps 3-5 again
+./scripts/setup-cluster.sh              # run straight through
+GUIDED=1 ./scripts/setup-cluster.sh     # pause after each step so you can read it
+./scripts/cleanup-all.sh                # delete everything
 ```
 
-Now that you've built it by hand, the script holds no surprises: open it and you'll recognize every line from Steps 3–5.
+The script performs exactly **Steps 3, 4 and 5** of this README and prints the same evidence (`NotReady` + empty `/etc/cni/net.d/` → install Cilium → `Ready` + `05-cilium.conflist`).
+
+> ⚠️ **Don't be surprised:** if you read Step 3 *after* running the script, your nodes are already `Ready`, so your screen won't match the `NotReady` output shown there. That's not a bug: the script already installed Cilium (Step 4) for you. The `NotReady` snapshot is printed in the script's Step 2 output (scroll up) and you can reproduce it any time: `./scripts/cleanup-all.sh`, then follow Steps 3–4 by hand.
+
+**Rule of thumb:** if you can explain what a CNI is and why a fresh cluster is `NotReady`, run the script. If not, do Steps 3–4 by hand once, then use the script forever after.
 
 ---
 
@@ -394,7 +999,10 @@ On macOS and Windows, Docker runs inside a small VM, so the `172.18.x.x` address
 - A new cluster is **`NotReady`** until a **CNI** installs its config into `/etc/cni/net.d/`.
 - **Cilium** runs an agent on every node that programs **eBPF** into the kernel.
 - We run **without kube-proxy**: Cilium handles Services.
-- Pod IPs: `10.244.0.0/16`. Service IPs: `10.96.0.0/16`. Node IPs: `172.18.0.0/16`.
+- **Three address systems:** node IPs (`172.18.0.0/16`) come from **Docker**; Pod IPs (`10.244.0.0/16`, one `/24` slice per node) are sliced by **Kubernetes** and picked by **Cilium**; Service IPs (`10.96.0.0/16`) come from the **API server**.
+- **`hostNetwork: true`** Pods (control plane, `cilium`, `cilium-envoy`, `cilium-operator`) use their node's IP and share it by using **different ports**. Normal Pods (CoreDNS, Hubble, your apps) get their own Pod IP.
+- From outside you reach hostNetwork Pods on **node IP + port** (the API server via kind's port mapping), and normal Pods only through **port-forward, Services or Ingress**.
+- **`cilium-envoy`** is one L7 proxy per node; eBPF sends it only traffic that needs HTTP-level rules or visibility.
 
 <details>
 <summary><b>🧠 Quiz (click to see answers)</b></summary>
@@ -406,6 +1014,16 @@ On macOS and Windows, Docker runs inside a small VM, so the `172.18.x.x` address
 3. **Is `10.244.1.77` a Pod IP, a Service IP, or a node IP?**
    A Pod IP (it's inside `10.244.0.0/16`).
 4. **How many addresses does a `/24` contain?** 256.
+5. **Who chose the node IP `172.18.0.4`: Kubernetes, Cilium or Docker?**
+   Docker, from its `kind` network. Kubernetes only reads node IPs.
+6. **`kube-apiserver` and `etcd` both show `172.18.0.4`. Why don't they clash?**
+   They're `hostNetwork` Pods sharing the node's IP, but they listen on different ports (`6443` and `2379/2380`).
+7. **Why was CoreDNS `Pending` before Cilium, while `kube-apiserver` was already `Running`?**
+   CoreDNS is a normal Pod and needs a Pod IP from the CNI. `kube-apiserver` is a hostNetwork static Pod: it uses the node's network and needs no CNI.
+8. **A teammate wants to open Hubble UI (`10.244.1.137`) from their browser. What do you tell them?**
+   Pod IPs aren't reachable from outside and change on restart: use `kubectl -n kube-system port-forward svc/hubble-ui 12000:80` (or expose it with a Service/Ingress).
+9. **Pods resolve DNS through `10.96.0.10`. Which Pod has that IP?**
+   None. It's the `kube-dns` **Service** IP; it forwards to the CoreDNS Pods, whatever their Pod IPs are today.
 
 </details>
 

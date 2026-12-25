@@ -1,0 +1,11 @@
+# ...except web-a, on port 80.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: web-allow-web-a
+spec:
+  podSelector: {matchLabels: {role: web}}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {app: web-a}}}]
+      ports: [{port: 80, protocol: TCP}]

@@ -1,0 +1,23 @@
+# A SECOND, separate lab cluster for Module 13: the same 3 "machines" as
+# Module 00, but this time we install Calico instead of Cilium.
+#
+# Differences from 00-setup/kind-config.yaml, on purpose:
+#   * podSubnet 192.168.0.0/16  -> Calico's classic default, so you can tell
+#                                  the two clusters apart at a glance
+#   * kube-proxy is KEPT (iptables mode) -> you'll see the classic
+#                                  KUBE-SVC iptables rules that Cilium removed
+#   * no extra port mappings     -> it can run next to the Cilium cluster
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: calico-lab
+
+nodes:
+  - role: control-plane
+  - role: worker
+  - role: worker
+
+networking:
+  disableDefaultCNI: true          # no CNI yet: Calico will be the road system
+  kubeProxyMode: "iptables"        # the classic kube-proxy, to compare with Cilium's eBPF
+  podSubnet: "192.168.0.0/16"      # Pod IPs (Calico splits this into /26 blocks)
+  serviceSubnet: "10.96.0.0/16"    # Service IPs, same as the Cilium cluster

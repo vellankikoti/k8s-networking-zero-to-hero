@@ -1,0 +1,19 @@
+# A Calico-only superpower: a CLUSTER-WIDE policy (all namespaces, even
+# ones created later) with an explicit Deny and an order (lower = first).
+# This one: no Pod may reach the internet on port 80/443, except the
+# 'tunnel' namespace.
+apiVersion: projectcalico.org/v3
+kind: GlobalNetworkPolicy
+metadata:
+  name: deny-internet-web
+spec:
+  order: 100
+  selector: projectcalico.org/namespace != 'tunnel' && projectcalico.org/namespace not in {'kube-system', 'calico-system', 'calico-apiserver', 'tigera-operator'}
+  types: [Egress]
+  egress:
+    - action: Deny
+      protocol: TCP
+      destination:
+        notNets: [192.168.0.0/16, 10.10.0.0/16, 10.96.0.0/16, 172.16.0.0/12]
+        ports: [80, 443]
+    - action: Allow

@@ -1,0 +1,37 @@
+# The eBPF workbench for Module 15: a privileged Pod on the "worker" node
+# with bpftrace installed. Your Python scripts run on YOUR laptop and send
+# their eBPF programs here through `kubectl exec`.
+#
+# Ubuntu 24.04's bpftrace (0.20) is the exact version the labs were tested with.
+#
+# ⚠️  Lab only. Never run privileged host Pods like this in production.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ebpf-py
+  namespace: kube-system
+spec:
+  nodeSelector:
+    kubernetes.io/hostname: k8s-net-hero-worker
+  hostNetwork: true
+  hostPID: true
+  containers:
+    - name: bpftrace
+      image: ubuntu:24.04
+      command: ["bash", "-c"]
+      args:
+        - |
+          mount -t tracefs nodev /sys/kernel/tracing 2>/dev/null || true
+          apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq bpftrace >/dev/null
+          touch /tmp/ready && sleep infinity
+      readinessProbe:
+        exec: {command: ["test", "-f", "/tmp/ready"]}
+        periodSeconds: 5
+      securityContext:
+        privileged: true
+      volumeMounts:
+        - {name: debugfs, mountPath: /sys/kernel/debug}
+        - {name: modules, mountPath: /lib/modules, readOnly: true}
+  volumes:
+    - {name: debugfs, hostPath: {path: /sys/kernel/debug}}
+    - {name: modules, hostPath: {path: /lib/modules}}

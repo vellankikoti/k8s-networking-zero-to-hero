@@ -1,15 +1,7 @@
 #!/usr/bin/env bash
-# Installs the command-line TOOLS the course needs. It does NOT create a
-# cluster. After it finishes, continue with 00-setup/README.md (Step 2) and
-# build the cluster yourself, one step at a time.
-#
-#   docker   runs the containers that act as our Kubernetes "machines"
-#   kind     turns those containers into a Kubernetes cluster
-#   kubectl  talks to the cluster
-#   helm     installs packaged apps (Emissary, Tetragon)
-#   cilium   installs and inspects Cilium, our network plugin (CNI)
-#   hubble   watches every network flow
-#   linkerd  the service mesh CLI (Module 11)
+# Shortcut for Module 00, Step 1. It runs the same installs the README walks
+# you through one tool at a time (with what each tool is for). If this is your
+# first time, do Step 1 by hand instead: you'll know what's on your machine.
 set -euo pipefail
 
 OS=$(uname -s)
@@ -80,7 +72,7 @@ fi
 # 4. Helm
 if ! command -v helm >/dev/null 2>&1; then
   echo "📦 Installing Helm..."
-  curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+  curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-4 | bash
 else
   echo "✅ helm already installed ($(helm version --short))"
 fi
@@ -99,7 +91,7 @@ fi
 # 6. Hubble CLI
 if ! command -v hubble >/dev/null 2>&1; then
   echo "🔭 Installing Hubble CLI..."
-  HUBBLE_VERSION=$(curl -fsSL https://raw.githubusercontent.com/cilium/hubble/master/stable.txt)
+  HUBBLE_VERSION=$(curl -fsSL https://raw.githubusercontent.com/cilium/hubble/main/stable.txt)
   curl -fsSLo /tmp/hubble.tar.gz "https://github.com/cilium/hubble/releases/download/${HUBBLE_VERSION}/hubble-linux-${ARCH}.tar.gz"
   sudo tar xzvfC /tmp/hubble.tar.gz /usr/local/bin
   rm -f /tmp/hubble.tar.gz
@@ -117,28 +109,16 @@ else
 fi
 
 echo ""
-echo "🎉 All tools are installed. No cluster exists yet: building it is your first lesson."
-
-# A shell's groups are fixed when you log in. If we just added you to the
-# docker group, THIS shell still can't talk to Docker. Check, don't guess.
-if ! docker info >/dev/null 2>&1; then
+echo "🎉 All prerequisites are installed!"
+if [ "${ADDED_DOCKER_GROUP}" = true ]; then
   echo ""
-  if id -nG "$USER" | grep -qw docker && ! id -nG | grep -qw docker; then
-    echo "⚠️  This terminal can't use Docker yet: you are now in the 'docker' group,"
-    echo "    but a shell only learns its groups when it logs in. Start a fresh login shell:"
-    echo ""
-    echo "      exec sudo -iu \$USER        # then: cd $(pwd)"
-    echo ""
-    echo "    (or log out and back in). Check it worked with:  docker ps"
-  else
-    echo "⚠️  Docker isn't answering. Start it with:  sudo systemctl start docker"
-    echo "    Check it worked with:  docker ps"
-  fi
+  echo "ℹ️  You were added to the 'docker' group. Linux only applies new group"
+  echo "   membership to NEW login sessions, so THIS terminal can't use docker yet."
+  echo "   ./scripts/setup-cluster.sh handles that for you automatically."
+  echo "   To use docker/kind by hand, start a fresh login session first:"
+  echo "     exec sudo -iu \$USER     (then cd back to this folder)   or log out and back in."
 fi
-
 echo ""
-echo "👉 Next: open 00-setup/README.md and continue at Step 2."
-echo "   You'll create the cluster by hand, see why its nodes are NotReady,"
-echo "   and install the network plugin (Cilium) yourself."
-echo ""
-echo "⏩ Already know how to build it? ./scripts/setup-cluster.sh does Steps 3-5 in one go."
+echo "👉 Next: you have two ways to build the cluster (same result, pick one):"
+echo "   A) Learn it:  follow 00-setup/README.md from Step 2 (type each command)."
+echo "   B) Speed run: ./scripts/setup-cluster.sh  (narrates every step it runs)"
