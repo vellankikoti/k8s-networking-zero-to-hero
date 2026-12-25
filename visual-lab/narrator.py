@@ -347,8 +347,9 @@ def main():
     if a.stdin:
         src = sys.stdin
     else:
-        src = subprocess.Popen(["hubble", "observe", "--follow", "-o", "json", *filters],
-                               stdout=subprocess.PIPE, text=True).stdout
+        proc = subprocess.Popen(["hubble", "observe", "--follow", "-o", "json", *filters],
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        src = proc.stdout
     for raw in src:
         try:
             f = json.loads(raw).get("flow")
@@ -359,6 +360,14 @@ def main():
                 n.tell(f)
             except Exception as e:      # a strange flow must never stop the story
                 print(f"(narrator skipped a flow: {e})", file=sys.stderr)
+    if not a.stdin:
+        msg = ("❌ Lost the connection to Hubble, so there's nothing to narrate. Is the cluster up "
+               "(kubectl get nodes)? Then reconnect: cilium hubble port-forward &  and check: hubble status")
+        out(msg, "drop")                # on the page in --web mode, on screen otherwise
+        if a.web:
+            print(msg, file=sys.stderr)     # and in the visual lab's log
+            time.sleep(2)                   # let the page receive it
+        sys.exit(1)
 
 
 if __name__ == "__main__":
