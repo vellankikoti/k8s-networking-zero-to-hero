@@ -89,7 +89,7 @@ See the endpoint map (the "building directory"):
 
 ```bash
 CILIUM_WORKER=$(kubectl -n kube-system get pod -l k8s-app=cilium \
-  --field-selector spec.nodeName=k8s-net-hero-worker -o name)
+  --field-selector spec.nodeName=k8s-networking-worker -o name)
 kubectl -n kube-system exec $CILIUM_WORKER -c cilium-agent -- cilium-dbg bpf endpoint list
 ```
 
@@ -154,7 +154,7 @@ Let's `tcpdump` **on `worker2`'s network card** while `pod-a` talks to `pod-c`. 
 
 ```bash
 # Terminal 2: capture VXLAN traffic (UDP port 8472) on worker2's eth0
-kubectl debug node/k8s-net-hero-worker2 -it --profile=sysadmin --image=nicolaka/netshoot \
+kubectl debug node/k8s-networking-worker2 -it --profile=sysadmin --image=nicolaka/netshoot \
   -- tcpdump -nni eth0 -c 6 udp port 8472
 ```
 

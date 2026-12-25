@@ -11,7 +11,7 @@ metadata:
   namespace: kube-system
 spec:
   nodeSelector:
-    kubernetes.io/hostname: k8s-net-hero-worker
+    kubernetes.io/hostname: k8s-networking-worker
   hostNetwork: true
   hostPID: true
   containers:

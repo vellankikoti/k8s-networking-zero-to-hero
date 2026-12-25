@@ -136,7 +136,7 @@ When you're done (or want to start over):
 
 | Thing | Value |
 |---|---|
-| Cluster name | `k8s-net-hero` |
+| Cluster name | `k8s-networking` |
 | Nodes | 1 control-plane + 2 workers (each node is a Docker container) |
 | Pod network | `10.244.0.0/16` (each node gets a `/24`) |
 | Service network | `10.96.0.0/16` |

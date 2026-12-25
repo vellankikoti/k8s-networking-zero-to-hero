@@ -52,7 +52,7 @@ The big idea to remember: **Calico mostly configures standard Linux features** (
 
 ## Part 0 — Build the Calico lab cluster
 
-> 💻 **Resources:** two kind clusters at once means 6 node containers. If your laptop has 8 GB RAM, delete the Cilium cluster first (`kind delete cluster --name k8s-net-hero`) and recreate it later with `./scripts/setup-cluster.sh`.
+> 💻 **Resources:** two kind clusters at once means 6 node containers. If your laptop has 8 GB RAM, delete the Cilium cluster first (`kind delete cluster --name k8s-networking`) and recreate it later with `./scripts/setup-cluster.sh`.
 
 Look at [`kind-calico.yaml`](./kind-calico.yaml). Three differences from Module 00, on purpose:
 
@@ -92,7 +92,7 @@ kube-proxy-x7l2c        1/1     Running   172.18.0.7   calico-lab-worker2
 
 🤔 **kube-proxy is `Running` with no CNI, but CoreDNS is `Pending`.** Same lesson as Module 02 Step 7: kube-proxy is `hostNetwork: true` and uses the node's IP, so it doesn't need a CNI. CoreDNS is a normal Pod and must wait for one.
 
-> 🧠 **Remember these switches:** `kubectl config use-context kind-calico-lab` for this module, `kubectl config use-context kind-k8s-net-hero` to go back to the Cilium cluster.
+> 🧠 **Remember these switches:** `kubectl config use-context kind-calico-lab` for this module, `kubectl config use-context kind-k8s-networking` to go back to the Cilium cluster.
 
 ---
 
@@ -499,7 +499,7 @@ kubectl scale deploy/coredns -n kube-system --replicas=2
 
 Every endpoint adds rules on **every** node, and the kernel walks them **in order**. With 10,000 Services this becomes millions of rules and slow updates. That's the reason for kube-proxy's `nftables`/IPVS modes, and for eBPF replacements like Cilium (Module 05) and Calico's own eBPF dataplane.
 
-> 🧪 **Prove the difference:** on the Cilium cluster, `docker exec k8s-net-hero-worker sh -c 'iptables-save | grep -c KUBE-SVC'` → `0`.
+> 🧪 **Prove the difference:** on the Cilium cluster, `docker exec k8s-networking-worker sh -c 'iptables-save | grep -c KUBE-SVC'` → `0`.
 
 ---
 
@@ -607,7 +607,7 @@ Both are production-grade. Having taken both apart, you can now run, compare and
 
 ```bash
 kind delete cluster --name calico-lab
-kubectl config use-context kind-k8s-net-hero     # back to the Cilium cluster (if it still exists)
+kubectl config use-context kind-k8s-networking     # back to the Cilium cluster (if it still exists)
 ```
 
 ---

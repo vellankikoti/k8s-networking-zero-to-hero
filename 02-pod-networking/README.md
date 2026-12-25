@@ -69,9 +69,9 @@ kubectl get pods -o wide
 
 ```text
 NAME    READY   STATUS    IP             NODE
-pod-a   1/1     Running   10.244.2.110   k8s-net-hero-worker
-pod-b   1/1     Running   10.244.2.58    k8s-net-hero-worker
-pod-c   1/1     Running   10.244.1.96    k8s-net-hero-worker2
+pod-a   1/1     Running   10.244.2.110   k8s-networking-worker
+pod-b   1/1     Running   10.244.2.58    k8s-networking-worker
+pod-c   1/1     Running   10.244.1.96    k8s-networking-worker2
 ```
 
 > Your IP numbers will be different. That's fine. **Write down your own** `pod-a`, `pod-b`, `pod-c` IPs; we use them all the time:
@@ -92,10 +92,10 @@ kubectl get nodes -o custom-columns=NODE:.metadata.name,POD_CIDR:.spec.podCIDR
 ```
 
 ```text
-NODE                         POD_CIDR
-k8s-net-hero-control-plane   10.244.0.0/24
-k8s-net-hero-worker          10.244.2.0/24
-k8s-net-hero-worker2         10.244.1.0/24
+NODE                           POD_CIDR
+k8s-networking-control-plane   10.244.0.0/24
+k8s-networking-worker          10.244.2.0/24
+k8s-networking-worker2         10.244.1.0/24
 ```
 
 `pod-a` and `pod-b` live on `worker` → both start with `10.244.2.`. `pod-c` lives on `worker2` → `10.244.1.`. Handing out addresses from these slices is called **IPAM** (IP Address Management), and Cilium does it.
@@ -193,7 +193,7 @@ Every Pod also has a hidden container called **`pause`**. Its only job: be born 
 Let's look at the namespace ID of each container in `roommates` (run on the node):
 
 ```bash
-docker exec k8s-net-hero-worker sh -c '
+docker exec k8s-networking-worker sh -c '
 for c in $(crictl ps --pod $(crictl pods --name roommates -q) -q); do
   pid=$(crictl inspect --output go-template --template "{{.info.pid}}" $c)
   name=$(crictl inspect --output go-template --template "{{.status.metadata.name}}" $c)
@@ -211,7 +211,7 @@ nginx    pid=20556  net:[4026533003]
 You can even **enter** a Pod's namespace from the node with `nsenter` (this is how debugging tools work under the hood):
 
 ```bash
-docker exec k8s-net-hero-worker sh -c '
+docker exec k8s-networking-worker sh -c '
 P=$(crictl inspect --output go-template --template "{{.info.pid}}" $(crictl ps --name netshoot --pod $(crictl pods --name pod-a -q) -q))
 nsenter -t $P -n ip -br addr'
 ```
@@ -245,10 +245,10 @@ The Pod said its cable's other end is interface **75** (`eth0@if75`). Let's find
 
 ```bash
 # Option 1 (kind only): the node is a Docker container
-docker exec -it k8s-net-hero-worker bash
+docker exec -it k8s-networking-worker bash
 
 # Option 2 (any cluster): a debug Pod in the node's network namespace
-kubectl debug node/k8s-net-hero-worker -it --profile=sysadmin --image=nicolaka/netshoot
+kubectl debug node/k8s-networking-worker -it --profile=sysadmin --image=nicolaka/netshoot
 ```
 
 We'll use one-liners with Option 1. First, the cable number, then the node interface with that number:
@@ -256,7 +256,7 @@ We'll use one-liners with Option 1. First, the cable number, then the node inter
 ```bash
 IFINDEX=$(kubectl exec pod-a -- cat /sys/class/net/eth0/iflink)
 echo "pod-a's cable ends at interface #$IFINDEX on the node"
-docker exec k8s-net-hero-worker ip -o link | awk -F': ' -v i=$IFINDEX '$1==i {print $2}'
+docker exec k8s-networking-worker ip -o link | awk -F': ' -v i=$IFINDEX '$1==i {print $2}'
 ```
 
 ```text
@@ -267,7 +267,7 @@ lxcb33bcef9156f@if74
 There it is: **`lxcb33bcef9156f`** — the node's end of `pod-a`'s cable (`@if74` points back to the Pod's `eth0`, which is #74 inside the Pod). Now check its MAC:
 
 ```bash
-docker exec k8s-net-hero-worker ip link show lxcb33bcef9156f | grep ether
+docker exec k8s-networking-worker ip link show lxcb33bcef9156f | grep ether
 ```
 
 ```text
@@ -279,7 +279,7 @@ link/ether a2:b5:3c:9b:0e:c8 ...
 ### Meet `cilium_host` and friends
 
 ```bash
-docker exec k8s-net-hero-worker ip -br addr
+docker exec k8s-networking-worker ip -br addr
 ```
 
 | Interface | What it is |
@@ -294,7 +294,7 @@ docker exec k8s-net-hero-worker ip -br addr
 How does the node reach its own Pods?
 
 ```bash
-docker exec k8s-net-hero-worker ip route
+docker exec k8s-networking-worker ip route
 ```
 
 ```text
@@ -313,7 +313,7 @@ Cilium calls each Pod an **endpoint**. Ask the agent **on the same node**:
 
 ```bash
 CILIUM_WORKER=$(kubectl -n kube-system get pod -l k8s-app=cilium \
-  --field-selector spec.nodeName=k8s-net-hero-worker -o name)
+  --field-selector spec.nodeName=k8s-networking-worker -o name)
 kubectl -n kube-system exec $CILIUM_WORKER -c cilium-agent -- cilium-dbg endpoint list
 ```
 
@@ -382,20 +382,20 @@ kubectl get pods -A -o custom-columns=NAMESPACE:.metadata.namespace,POD:.metadat
 Expected shape (your IPs and suffixes differ):
 
 ```text
-NODE                         NODE_IP
-k8s-net-hero-control-plane   172.18.0.3
-k8s-net-hero-worker          172.18.0.4
-k8s-net-hero-worker2         172.18.0.2
+NODE                           NODE_IP
+k8s-networking-control-plane   172.18.0.3
+k8s-networking-worker          172.18.0.4
+k8s-networking-worker2         172.18.0.2
 
-NAMESPACE     POD                                          IP             NODE                         HOST_NETWORK
-default       pod-a                                        10.244.2.110   k8s-net-hero-worker          <none>
-kube-system   cilium-7xk2p                                 172.18.0.4     k8s-net-hero-worker          true
-kube-system   cilium-envoy-q8l4d                           172.18.0.4     k8s-net-hero-worker          true
-kube-system   cilium-operator-5d8c7b9f6-x2ktn              172.18.0.2     k8s-net-hero-worker2         true
-kube-system   coredns-7db6d8ff4d-9kq2v                     10.244.1.45    k8s-net-hero-worker2         <none>
-kube-system   etcd-k8s-net-hero-control-plane              172.18.0.3     k8s-net-hero-control-plane   true
-kube-system   hubble-relay-6f9c8d7b5-l7wqp                 10.244.2.17    k8s-net-hero-worker          <none>
-kube-system   kube-apiserver-k8s-net-hero-control-plane    172.18.0.3     k8s-net-hero-control-plane   true
+NAMESPACE     POD                                           IP             NODE                           HOST_NETWORK
+default       pod-a                                         10.244.2.110   k8s-networking-worker          <none>
+kube-system   cilium-7xk2p                                  172.18.0.4     k8s-networking-worker          true
+kube-system   cilium-envoy-q8l4d                            172.18.0.4     k8s-networking-worker          true
+kube-system   cilium-operator-5d8c7b9f6-x2ktn               172.18.0.2     k8s-networking-worker2         true
+kube-system   coredns-7db6d8ff4d-9kq2v                      10.244.1.45    k8s-networking-worker2         <none>
+kube-system   etcd-k8s-networking-control-plane             172.18.0.3     k8s-networking-control-plane   true
+kube-system   hubble-relay-6f9c8d7b5-l7wqp                  10.244.2.17    k8s-networking-worker          <none>
+kube-system   kube-apiserver-k8s-networking-control-plane   172.18.0.3     k8s-networking-control-plane   true
 ...
 ```
 
@@ -420,7 +420,7 @@ kubectl apply -f 02-pod-networking/manifests/host-network.yaml
 kubectl wait --for=condition=Ready pod/host-web --timeout=120s
 kubectl get pod host-web -o wide           # IP = the worker NODE's IP
 
-docker exec k8s-net-hero-worker readlink /proc/self/ns/net   # the node
+docker exec k8s-networking-worker readlink /proc/self/ns/net   # the node
 kubectl exec host-web -- readlink /proc/self/ns/net          # the hostNetwork Pod
 kubectl exec pod-b    -- readlink /proc/self/ns/net          # a normal Pod
 ```
@@ -444,7 +444,7 @@ kubectl exec pod-b    -- ls /sys/class/net
 
 ```bash
 NODE_IP=$(kubectl get pod host-web -o jsonpath='{.status.podIP}')
-docker exec k8s-net-hero-control-plane curl -s -o /dev/null -w "%{http_code}\n" http://$NODE_IP:80
+docker exec k8s-networking-control-plane curl -s -o /dev/null -w "%{http_code}\n" http://$NODE_IP:80
 ```
 
 ```text

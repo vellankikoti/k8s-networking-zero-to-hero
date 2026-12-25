@@ -194,7 +194,7 @@ This one is hard to trigger on purpose in a tiny lab (the pool is big), but it h
 
 If `worker` crashes, every Pod on it disappears. After about 5 minutes Kubernetes marks them lost and recreates them on `worker2` — with IPs from **`worker2`'s** Pod CIDR (`10.244.1.x`). Every hard-coded `10.244.2.x` in your config is now pointing at a dead network.
 
-> Want to try it? `docker stop k8s-net-hero-worker`, wait ~5 minutes, watch `kubectl get pods -o wide`, then `docker start k8s-net-hero-worker`.
+> Want to try it? `docker stop k8s-networking-worker`, wait ~5 minutes, watch `kubectl get pods -o wide`, then `docker start k8s-networking-worker`.
 
 ---
 
