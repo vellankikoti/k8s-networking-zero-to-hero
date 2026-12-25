@@ -79,7 +79,7 @@ You need the cluster from Module 00. Recall one Cilium flag we set there: `socke
 `scripts/install-prereqs.sh` installs it. Or manually:
 
 ```bash
-curl --proto '=https' --tlsv1.2 -sSfL https://run.linkerd.io/install-edge | sh
+curl --proto '=https' --tlsv1.2 -sSfL --retry 5 --retry-all-errors https://run.linkerd.io/install-edge | sh
 export PATH=$HOME/.linkerd2/bin:$PATH
 linkerd version --client
 ```

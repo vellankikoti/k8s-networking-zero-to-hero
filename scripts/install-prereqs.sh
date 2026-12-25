@@ -19,7 +19,7 @@ if [ "${OS}" = "Darwin" ]; then
   brew install kind kubectl helm cilium-cli hubble
   if ! command -v linkerd >/dev/null 2>&1; then
     echo "🔗 Installing Linkerd CLI (edge channel)..."
-    curl --proto '=https' --tlsv1.2 -sSfL https://run.linkerd.io/install-edge | sh
+    curl --proto '=https' --tlsv1.2 -sSfL --retry 5 --retry-all-errors https://run.linkerd.io/install-edge | sh
     echo "   Add it to your PATH:  export PATH=\$HOME/.linkerd2/bin:\$PATH"
   fi
   echo "✅ macOS prerequisites installed. Make sure Docker Desktop (or OrbStack/Colima) is running."
@@ -102,7 +102,13 @@ fi
 # 7. Linkerd CLI (needed in Module 11)
 if ! command -v linkerd >/dev/null 2>&1; then
   echo "🔗 Installing Linkerd CLI (edge channel)..."
-  curl --proto '=https' --tlsv1.2 -sSfL https://run.linkerd.io/install-edge | sh
+  # Linkerd's installer downloads the CLI itself, so retry the whole install
+  # (up to 3 times) if a download site has a hiccup.
+  for attempt in 1 2 3; do
+    curl --proto '=https' --tlsv1.2 -sSfL --retry 5 --retry-all-errors https://run.linkerd.io/install-edge | sh && break
+    [ "$attempt" = 3 ] && { echo "❌ Couldn't download the Linkerd CLI. Check your connection and run this script again."; exit 1; }
+    echo "   ...download failed, trying again in 5 seconds"; sleep 5
+  done
   sudo cp "$HOME/.linkerd2/bin/linkerd" /usr/local/bin/linkerd
 else
   echo "✅ linkerd already installed ($(linkerd version --client --short 2>/dev/null || true))"
