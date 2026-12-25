@@ -5,7 +5,7 @@ Measure how long every TCP handshake takes (SYN sent -> connection
 established), grouped by destination. Same node vs other node vs the
 internet: you will SEE the difference.
 
-    sudo python3 02_handshake_timer.py 20      # watch for 20 seconds, then report
+    python3 02_handshake_timer.py 20      # watch for 20 seconds, then report
 """
 import sys
 from collections import defaultdict

@@ -60,6 +60,15 @@ A mall has **one** main entrance with a **concierge** (the ingress). Customers w
 
 ---
 
+## 🎙️ Watch it live
+
+Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
+
+- Traffic from outside comes in through the gateway Pods in the `emissary` namespace; watch the console for the gateway calling the `menu` Pods when you curl the front door.
+- When a route sends a share of requests to v2 (canary), count the console lines for each version.
+
+---
+
 ## Before you start
 
 You need the cluster from Module 00 (with Cilium **LB IPAM** for the external IP) and **helm**.
@@ -100,6 +109,7 @@ The front door has an **external IP** from Cilium LB IPAM (Module 05).
 
 ### Step 3 — Choose how you'll knock on the door
 
+<!-- test: fails -->
 ```bash
 GW=localhost:31211          # works on every OS (kind maps the NodePort to your laptop)
 # Linux only, the "real" external IP:
@@ -135,6 +145,7 @@ kubectl -n pizza rollout status deploy/orders
 - **Host** `any-host`: answer for **any** hostname (`*`), plain HTTP allowed (`insecure.action: Route`).
 
 ```bash
+GW=localhost:31211
 kubectl apply -f 10-ingress-emissary/manifests/01-listener-host.yaml
 sleep 5
 curl -s -i http://$GW/ | head -3
@@ -155,6 +166,7 @@ A **404 from Envoy**: the door is open, but there are no directions yet. Progres
 [`manifests/02-mapping-basic.yaml`](./manifests/02-mapping-basic.yaml): `/menu/` → `menu-v1`, `/orders/` → `orders`.
 
 ```bash
+GW=localhost:31211
 kubectl apply -f 10-ingress-emissary/manifests/02-mapping-basic.yaml
 sleep 3
 curl -s http://$GW/menu/ | grep -E "Name|Hostname|GET"
@@ -179,6 +191,7 @@ Call a few more times and watch `Hostname` change: Envoy load-balances across bo
 [`manifests/03-host-routing.yaml`](./manifests/03-host-routing.yaml): `pizza.local` → menu, `api.pizza.local` → orders.
 
 ```bash
+GW=localhost:31211
 kubectl apply -f 10-ingress-emissary/manifests/03-host-routing.yaml
 sleep 3
 curl -s -H "Host: pizza.local" http://$GW/ | grep Name
@@ -203,6 +216,7 @@ Same IP, same port — Envoy picks the backend from the HTTP **`Host`** header. 
 - `/v1/orders/` with `rewrite: /anything/` → `/v1/orders/42` becomes `/anything/42` (httpbin echoes it back).
 
 ```bash
+GW=localhost:31211
 kubectl apply -f 10-ingress-emissary/manifests/04-rewrite.yaml
 sleep 3
 curl -s http://$GW/keep/specials | grep "GET "
@@ -223,6 +237,7 @@ GET /keep/specials HTTP/1.1
 [`manifests/05-header-routing.yaml`](./manifests/05-header-routing.yaml): a second `/menu/` Mapping that only matches if the request has `x-beta-tester: yes`, and sends it to `menu-v2`.
 
 ```bash
+GW=localhost:31211
 kubectl apply -f 10-ingress-emissary/manifests/05-header-routing.yaml
 sleep 3
 curl -s http://$GW/menu/ | grep Name
@@ -247,6 +262,7 @@ kubectl delete -f 10-ingress-emissary/manifests/05-header-routing.yaml
 [`manifests/06-canary.yaml`](./manifests/06-canary.yaml): another `/menu/` Mapping to `menu-v2` with **`weight: 20`**. The original `menu` Mapping gets the remaining 80%.
 
 ```bash
+GW=localhost:31211
 kubectl apply -f 10-ingress-emissary/manifests/06-canary.yaml
 sleep 3
 for i in $(seq 50); do curl -s http://$GW/menu/ | grep Name; done | sort | uniq -c
@@ -272,6 +288,7 @@ kubectl delete -f 10-ingress-emissary/manifests/06-canary.yaml
 httpbin's `/delay/N` waits N seconds before answering.
 
 ```bash
+GW=localhost:31211
 kubectl apply -f 10-ingress-emissary/manifests/07-timeouts.yaml
 sleep 3
 curl -s -o /dev/null -w "%{http_code} in %{time_total}s\n" http://$GW/impatient/delay/1
@@ -292,6 +309,7 @@ The slow request was cut off at exactly 2 s with **`504 Gateway Timeout`**. With
 [`manifests/08-retries.yaml`](./manifests/08-retries.yaml): both Mappings rewrite to httpbin's `/status/200,503`, which returns 200 **or** 503 at random. Only `/flaky-retry/` has `retry_policy: {retry_on: 5xx, num_retries: 3}`.
 
 ```bash
+GW=localhost:31211
 kubectl apply -f 10-ingress-emissary/manifests/08-retries.yaml
 sleep 3
 echo "no retry:";   for i in $(seq 30); do curl -s -o /dev/null -w "%{http_code}\n" http://$GW/flaky/; done | sort | uniq -c
@@ -317,6 +335,7 @@ with retry:
 [`manifests/09-headers.yaml`](./manifests/09-headers.yaml): `/headers/` → menu-v1, adding request headers `x-pizza-gateway`, `x-customer-tier`, **removing** `x-secret-debug`, and adding response headers `x-served-by`, `cache-control`.
 
 ```bash
+GW=localhost:31211
 kubectl apply -f 10-ingress-emissary/manifests/09-headers.yaml
 sleep 3
 curl -s -i -H "x-secret-debug: password123" http://$GW/headers/ | grep -iE "x-served-by|cache-control|x-pizza|x-customer|x-secret"
@@ -344,6 +363,7 @@ Browsers block JavaScript on `shop.example.com` from calling `api.yoursite.com` 
 [`manifests/10-cors.yaml`](./manifests/10-cors.yaml): `/cors/` allows only the origin `https://shop.example.com`.
 
 ```bash
+GW=localhost:31211
 kubectl apply -f 10-ingress-emissary/manifests/10-cors.yaml
 sleep 3
 for o in https://shop.example.com https://evil.example.com; do
@@ -372,6 +392,7 @@ The evil site gets **no** `access-control-allow-origin` header, so the **browser
 Send 10 slow requests **at the same time**:
 
 ```bash
+GW=localhost:31211
 kubectl apply -f 10-ingress-emissary/manifests/11-circuit-breaker.yaml
 sleep 3
 for i in $(seq 10); do curl -s -o /dev/null -w "%{http_code}\n" http://$GW/breaker/delay/2 & done; wait
@@ -401,6 +422,7 @@ See it in Envoy's own counters (Scenario "Diagnostics" below): `upstream_rq_pend
 [`manifests/12-sticky-sessions.yaml`](./manifests/12-sticky-sessions.yaml): consistent hashing (`ring_hash`) on the `x-user` header. Envoy must see **individual Pod IPs** for this, so we add a `KubernetesEndpointResolver` (Emissary watches EndpointSlices itself instead of using the Service's ClusterIP).
 
 ```bash
+GW=localhost:31211
 kubectl apply -f 10-ingress-emissary/manifests/12-sticky-sessions.yaml
 kubectl -n pizza scale deploy/menu-v1 --replicas=3
 sleep 5
@@ -444,15 +466,24 @@ kubectl -n emissary create secret tls pizza-tls --cert=/tmp/tls.crt --key=/tmp/t
 - **Mapping** for that hostname → menu-v1.
 
 ```bash
+GW=localhost:31211
 kubectl apply -f 10-ingress-emissary/manifests/13-tls-https.yaml
 sleep 5
 
 # Plain HTTP gets redirected
 curl -s -o /dev/null -w "%{http_code} -> %{redirect_url}\n" -H "Host: secure.pizza.local" http://$GW/
 
-# HTTPS works, verified against our certificate
-curl -s --cacert /tmp/tls.crt \
-  --resolve secure.pizza.local:31443:127.0.0.1 \
+# HTTPS works, verified against our certificate. Envoy needs a few seconds to
+# load a new certificate and route, so try for up to two minutes.
+# -H "Host: ..." : curl would send "secure.pizza.local:31443" (with the port),
+# which doesn't match the Mapping's hostname, and Envoy would answer 404.
+for i in $(seq 40); do
+  curl -s --cacert /tmp/tls.crt --resolve secure.pizza.local:31443:127.0.0.1 \
+    -H "Host: secure.pizza.local" https://secure.pizza.local:31443/ | grep -q Name && break
+  sleep 3
+done
+curl -sS --cacert /tmp/tls.crt \
+  --resolve secure.pizza.local:31443:127.0.0.1 -H "Host: secure.pizza.local" \
   https://secure.pizza.local:31443/ | grep -E "Name|X-Forwarded-Proto"
 ```
 
@@ -463,6 +494,7 @@ X-Forwarded-Proto: https
 ```
 
 - `--resolve` makes curl send the right **SNI** name (`secure.pizza.local`), so Envoy picks the right certificate.
+- `-H "Host: secure.pizza.local"`: on a non-standard port, curl puts the port in the `Host` header (`secure.pizza.local:31443`). Routes match the hostname **exactly**, so without this header Envoy finds no route and answers `404` with an empty body. A real-world classic: TLS works, the certificate is right, and you still get 404. Behind a real load balancer on port 443, the port isn't added and this problem disappears.
 - Envoy **terminates TLS**: the app gets plain HTTP plus `X-Forwarded-Proto: https`, so it knows the user was secure.
 - Inspect the certificate: `curl -vk --resolve secure.pizza.local:31443:127.0.0.1 https://secure.pizza.local:31443/ 2>&1 | grep -E "subject|issuer"`.
 
@@ -477,6 +509,7 @@ Mappings are powerful but Emissary-specific. Kubernetes has a standard **`Ingres
 [`manifests/14-k8s-ingress.yaml`](./manifests/14-k8s-ingress.yaml): host `ingress.pizza.local`, `/menu` → menu-v1, `/orders` → orders.
 
 ```bash
+GW=localhost:31211
 kubectl get ingressclass
 kubectl apply -f 10-ingress-emissary/manifests/14-k8s-ingress.yaml
 sleep 5
@@ -510,6 +543,7 @@ Emissary has an admin port (8877) with a **diagnostics UI**, and Envoy itself ha
 
 ```bash
 kubectl -n emissary port-forward deploy/emissary-ingress 8877:8877 8001:8001 &
+sleep 3                           # give the port-forward a moment to start listening
 curl -s localhost:8877/ambassador/v0/check_ready
 ```
 
@@ -544,7 +578,7 @@ Hubble sees the gateway too: `hubble observe --namespace pizza --from-label app.
 ## Clean up
 
 ```bash
-kubectl delete -f 10-ingress-emissary/manifests/
+kubectl delete -f 10-ingress-emissary/manifests/ --ignore-not-found
 kubectl -n emissary delete secret pizza-tls
 helm uninstall emissary-ingress -n emissary
 helm uninstall emissary-crds -n emissary-system

@@ -18,7 +18,7 @@ from mkdocs.structure.files import File
 
 REPO = "https://github.com/vellankikoti/k8s-networking-zero-to-hero"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MODULE_DIR = re.compile(r"^\d\d-[a-z0-9-]+$")
+MODULE_DIR = re.compile(r"^(\d\d-[a-z0-9-]+|big-picture)$")
 ASSET_EXT = (".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp")
 
 

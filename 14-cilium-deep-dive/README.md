@@ -43,6 +43,14 @@ So what happens if the head chef walks out for five minutes? **The cooks keep co
 
 ---
 
+## 🎙️ Watch it live
+
+Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
+
+- Keep the console open through this module's Cilium experiments: when you change how Cilium works (the agent kill, VXLAN to native routing, WireGuard encryption), watch whether the shop's `🔁 … ✅ 200` heartbeat keeps going.
+
+---
+
 ## Before you start
 
 ```bash
@@ -56,11 +64,21 @@ The agent we'll talk to most is the one on `worker` (where `pod-a` and `pod-b` l
 ```bash
 CILIUM_W=$(kubectl -n kube-system get pod -l k8s-app=cilium \
   --field-selector spec.nodeName=k8s-networking-worker -o jsonpath='{.items[0].metadata.name}')
-alias cw="kubectl -n kube-system exec $CILIUM_W -c cilium-agent --"
-cw cilium-dbg version
+CW="kubectl -n kube-system exec $CILIUM_W -c cilium-agent --"
+$CW cilium-dbg version
 ```
 
+> 💡 `$CW` is a shortcut variable: `$CW cilium-dbg ...` runs `cilium-dbg` inside that agent. Later blocks set it again on their first lines, so each one works even in a new terminal.
+
 > 💡 Inside the agent the tool is **`cilium-dbg`** (the agent's debug CLI). On your laptop, **`cilium`** is a different tool (the installer/status CLI). Two names, two jobs.
+
+Start Hubble's connection (it lets the `hubble` command see flows; harmless if it's already running from an earlier module):
+
+```bash
+cilium hubble port-forward &      # Hubble Relay on localhost:4245
+sleep 3                           # give it a moment to start listening
+hubble status
+```
 
 ---
 
@@ -92,7 +110,10 @@ eBPF decides on IPs, ports and identities. It does **not** parse HTTP. When a po
 Before any L7 rule, Envoy has nothing to do:
 
 ```bash
-cw cilium-dbg status --verbose | grep -A2 "Proxy Status"
+CILIUM_W=$(kubectl -n kube-system get pod -l k8s-app=cilium \
+  --field-selector spec.nodeName=k8s-networking-worker -o jsonpath='{.items[0].metadata.name}')
+CW="kubectl -n kube-system exec $CILIUM_W -c cilium-agent --"
+$CW cilium-dbg status --verbose | grep -A2 "Proxy Status"
 ```
 
 ```text
@@ -102,13 +123,16 @@ Proxy Status:            OK, ip 10.244.2.181, 0 redirects active on ports 10000-
 `Envoy: external` = it runs in the separate `cilium-envoy` DaemonSet. `0 redirects` = no traffic is being sent to it. Now apply an L7 rule that lets `pod-a` send only `GET /` to `pod-b` ([`manifests/l7-pod-b.yaml`](./manifests/l7-pod-b.yaml)):
 
 ```bash
+CILIUM_W=$(kubectl -n kube-system get pod -l k8s-app=cilium \
+  --field-selector spec.nodeName=k8s-networking-worker -o jsonpath='{.items[0].metadata.name}')
+CW="kubectl -n kube-system exec $CILIUM_W -c cilium-agent --"
 kubectl apply -f 14-cilium-deep-dive/manifests/l7-pod-b.yaml
 sleep 3
 POD_B=$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')
 kubectl exec pod-a -- curl -s -o /dev/null -w "GET /        -> %{http_code}\n" http://$POD_B/
 kubectl exec pod-a -- curl -s -o /dev/null -w "GET /secret  -> %{http_code}\n" http://$POD_B/secret
 kubectl exec pod-a -- curl -s -o /dev/null -w "POST /       -> %{http_code}\n" -X POST http://$POD_B/
-cw cilium-dbg status --verbose | grep -A2 "Proxy Status"
+$CW cilium-dbg status --verbose | grep -A2 "Proxy Status"
 ```
 
 ```text
@@ -129,6 +153,7 @@ hubble observe --pod pod-b --protocol http --last 6
 ### 💥 Restart Envoy and watch which traffic cares
 
 ```bash
+POD_B=$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')
 kubectl exec pod-a -- sh -c "for i in \$(seq 40); do curl -s -m 1 -o /dev/null -w '%{http_code} ' http://$POD_B/; sleep 0.25; done; echo" &
 kubectl -n kube-system rollout restart ds/cilium-envoy
 wait
@@ -164,7 +189,10 @@ tunnel-protocol             vxlan
 And the agent's own, much richer, view of its state:
 
 ```bash
-cw cilium-dbg status --verbose | sed -n '1,40p'
+CILIUM_W=$(kubectl -n kube-system get pod -l k8s-app=cilium \
+  --field-selector spec.nodeName=k8s-networking-worker -o jsonpath='{.items[0].metadata.name}')
+CW="kubectl -n kube-system exec $CILIUM_W -c cilium-agent --"
+$CW cilium-dbg status --verbose | sed -n '1,40p'
 ```
 
 Find these lines and say out loud what each means: `KubeProxyReplacement`, `Routing: Network: Tunnel [vxlan]`, `Masquerading: BPF`, `Controller Status`, `Proxy Status`, `Cluster health: 3/3 reachable`.
@@ -174,7 +202,10 @@ Find these lines and say out loud what each means: `KubeProxyReplacement`, `Rout
 ## Part 2 — Endpoints: Cilium's name for "a Pod's cable"
 
 ```bash
-cw cilium-dbg endpoint list
+CILIUM_W=$(kubectl -n kube-system get pod -l k8s-app=cilium \
+  --field-selector spec.nodeName=k8s-networking-worker -o jsonpath='{.items[0].metadata.name}')
+CW="kubectl -n kube-system exec $CILIUM_W -c cilium-agent --"
+$CW cilium-dbg endpoint list
 ```
 
 ```text
@@ -197,7 +228,10 @@ ENDPOINT   POLICY (ingress)   POLICY (egress)   IDENTITY   LABELS (source:key[=v
 Note the **reserved identities**, built into every cluster:
 
 ```bash
-cw cilium-dbg identity list | head -12
+CILIUM_W=$(kubectl -n kube-system get pod -l k8s-app=cilium \
+  --field-selector spec.nodeName=k8s-networking-worker -o jsonpath='{.items[0].metadata.name}')
+CW="kubectl -n kube-system exec $CILIUM_W -c cilium-agent --"
+$CW cilium-dbg identity list | head -12
 ```
 
 | ID | Name | Who |
@@ -217,18 +251,24 @@ cw cilium-dbg identity list | head -12
 Apply a policy that only lets `pod-a` reach `pod-b` on port 80 ([`manifests/allow-a-to-b.yaml`](./manifests/allow-a-to-b.yaml)):
 
 ```bash
+CILIUM_W=$(kubectl -n kube-system get pod -l k8s-app=cilium \
+  --field-selector spec.nodeName=k8s-networking-worker -o jsonpath='{.items[0].metadata.name}')
+CW="kubectl -n kube-system exec $CILIUM_W -c cilium-agent --"
 kubectl apply -f 14-cilium-deep-dive/manifests/allow-a-to-b.yaml
 sleep 3
-cw cilium-dbg endpoint list | grep -E "ENDPOINT|pod-b"
+$CW cilium-dbg endpoint list | grep -E "ENDPOINT|pod-b"
 ```
 
 `pod-b`'s ingress enforcement is now **`Enabled`**. Look at the actual eBPF **policy map** the datapath checks on every packet into `pod-b`:
 
 ```bash
-EP_B=$(cw cilium-dbg endpoint list -o json | jq -r '.[] | select(.status.networking.addressing[0].ipv4=="'$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')'") | .id')
-ID_A=$(cw cilium-dbg endpoint list -o json | jq -r '.[] | select(.status.networking.addressing[0].ipv4=="'$(kubectl get pod pod-a -o jsonpath='{.status.podIP}')'") | .status.identity.id')
+CILIUM_W=$(kubectl -n kube-system get pod -l k8s-app=cilium \
+  --field-selector spec.nodeName=k8s-networking-worker -o jsonpath='{.items[0].metadata.name}')
+CW="kubectl -n kube-system exec $CILIUM_W -c cilium-agent --"
+EP_B=$($CW cilium-dbg endpoint list -o json | jq -r '.[] | select(.status.networking.addressing[0].ipv4=="'$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')'") | .id')
+ID_A=$($CW cilium-dbg endpoint list -o json | jq -r '.[] | select(.status.networking.addressing[0].ipv4=="'$(kubectl get pod pod-a -o jsonpath='{.status.podIP}')'") | .status.identity.id')
 echo "pod-b endpoint=$EP_B   pod-a identity=$ID_A"
-cw cilium-dbg bpf policy get $EP_B
+$CW cilium-dbg bpf policy get $EP_B
 ```
 
 ```text
@@ -241,10 +281,14 @@ Allow    Egress      reserved:unknown              ANY          NONE         dis
 That middle row **is** your YAML, compiled: *"identity of `app=pod-a` → port 80/TCP → allow"*. Now make traffic and watch its counters move:
 
 ```bash
+CILIUM_W=$(kubectl -n kube-system get pod -l k8s-app=cilium \
+  --field-selector spec.nodeName=k8s-networking-worker -o jsonpath='{.items[0].metadata.name}')
+CW="kubectl -n kube-system exec $CILIUM_W -c cilium-agent --"
+EP_B=$($CW cilium-dbg endpoint list -o json | jq -r '.[] | select(.status.networking.addressing[0].ipv4=="'$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')'") | .id')
 POD_B=$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')
 for i in 1 2 3; do kubectl exec pod-a -- curl -s -o /dev/null -w "%{http_code} " $POD_B; done; echo
 kubectl exec pod-c -- curl -s -m 2 -o /dev/null $POD_B ; echo "pod-c exit=$?"   # 28 = dropped
-cw cilium-dbg bpf policy get $EP_B | grep -E "POLICY|pod-a"
+$CW cilium-dbg bpf policy get $EP_B | grep -E "POLICY|pod-a"
 ```
 
 The `PACKETS` column for the `pod-a` row went up. `pod-c` has no row → dropped.
@@ -252,21 +296,30 @@ The `PACKETS` column for the `pod-a` row went up. `pod-c` has no row → dropped
 ### 💥 Change a label, change the identity
 
 ```bash
+CILIUM_W=$(kubectl -n kube-system get pod -l k8s-app=cilium \
+  --field-selector spec.nodeName=k8s-networking-worker -o jsonpath='{.items[0].metadata.name}')
+CW="kubectl -n kube-system exec $CILIUM_W -c cilium-agent --"
 kubectl label pod pod-a team=red
 sleep 3
-cw cilium-dbg endpoint list | grep -A1 "app=pod-a"
+$CW cilium-dbg endpoint list | grep -A1 "app=pod-a"
 ```
 
 `pod-a` got a **new identity number** (its label set changed). Did it lose access?
 
 ```bash
+CILIUM_W=$(kubectl -n kube-system get pod -l k8s-app=cilium \
+  --field-selector spec.nodeName=k8s-networking-worker -o jsonpath='{.items[0].metadata.name}')
+CW="kubectl -n kube-system exec $CILIUM_W -c cilium-agent --"
+POD_B=$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')
+EP_B=$($CW cilium-dbg endpoint list -o json | jq -r '.[] | select(.status.networking.addressing[0].ipv4=="'$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')'") | .id')
 kubectl exec pod-a -- curl -s -o /dev/null -w "%{http_code}\n" $POD_B
-cw cilium-dbg bpf policy get $EP_B | grep pod-a
+$CW cilium-dbg bpf policy get $EP_B | grep pod-a
 ```
 
 Still `200`. The policy says `app: pod-a`, the new identity still has that label, so the agent **automatically wrote the new identity into `pod-b`'s map**. Now remove the label the policy needs:
 
 ```bash
+POD_B=$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')
 kubectl label pod pod-a app- && sleep 3
 kubectl exec pod-a -- curl -s -m 2 -o /dev/null $POD_B ; echo "exit=$?"     # 28: dropped
 kubectl label pod pod-a app=pod-a team-                                     # put it back
@@ -289,8 +342,12 @@ kubectl delete -f 14-cilium-deep-dive/manifests/allow-a-to-b.yaml
 Every connection Cilium sees gets an entry in its **conntrack** map (that's how a reply is allowed back without a rule for it):
 
 ```bash
+CILIUM_W=$(kubectl -n kube-system get pod -l k8s-app=cilium \
+  --field-selector spec.nodeName=k8s-networking-worker -o jsonpath='{.items[0].metadata.name}')
+CW="kubectl -n kube-system exec $CILIUM_W -c cilium-agent --"
+POD_B=$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')
 kubectl exec pod-a -- curl -s -o /dev/null $POD_B
-cw cilium-dbg bpf ct list global | grep "$POD_B:80" | head -3
+$CW cilium-dbg bpf ct list global | grep "$POD_B:80" | head -3
 ```
 
 ```text
@@ -302,8 +359,11 @@ TCP OUT 10.244.2.110:48216 -> 10.244.2.58:80 expires=... RxPackets=6 RxBytes=...
 Traffic leaving the cluster is **masqueraded** (SNATed to the node IP) by eBPF, not iptables:
 
 ```bash
+CILIUM_W=$(kubectl -n kube-system get pod -l k8s-app=cilium \
+  --field-selector spec.nodeName=k8s-networking-worker -o jsonpath='{.items[0].metadata.name}')
+CW="kubectl -n kube-system exec $CILIUM_W -c cilium-agent --"
 kubectl exec pod-a -- curl -s -o /dev/null -m 5 https://example.com
-cw cilium-dbg bpf nat list | grep ":443" | head -2
+$CW cilium-dbg bpf nat list | grep ":443" | head -2
 ```
 
 You'll see the Pod's `IP:port` mapped to the node's `172.18.0.x:port`. That's Module 03 Part 6, at the map level.
@@ -316,7 +376,10 @@ You'll see the Pod's `IP:port` mapped to the node's `172.18.0.x:port`. That's Mo
 
 Start a steady ping from `pod-a` to `pod-c` (cross-node, through VXLAN and eBPF):
 
+<!-- test: timeout 90 -->
 ```bash
+CILIUM_W=$(kubectl -n kube-system get pod -l k8s-app=cilium \
+  --field-selector spec.nodeName=k8s-networking-worker -o jsonpath='{.items[0].metadata.name}')
 POD_C=$(kubectl get pod pod-c -o jsonpath='{.status.podIP}')
 kubectl exec pod-a -- ping -i 0.2 -c 150 $POD_C | tail -3 &
 sleep 2
@@ -334,11 +397,11 @@ wait
 
 > 🧠 That's a design principle worth remembering: **control plane down ≠ data plane down.** Same for kube-apiserver: if it dies, running Pods keep serving.
 
-Refresh the shortcut (the agent Pod has a new name):
+The agent Pod has a new name now. Every block below looks it up again on its first lines, so nothing to do; see for yourself:
 
 ```bash
 CILIUM_W=$(kubectl -n kube-system get pod -l k8s-app=cilium --field-selector spec.nodeName=k8s-networking-worker -o jsonpath='{.items[0].metadata.name}')
-alias cw="kubectl -n kube-system exec $CILIUM_W -c cilium-agent --"
+echo "the agent on worker is now: $CILIUM_W"
 ```
 
 ---
@@ -394,6 +457,7 @@ docker exec k8s-networking-worker ip route | grep 10.244
 Remote Pod ranges now point **straight at the other node's IP**. This is the same idea as Calico's BGP routes in Module 13, except here the agents learn the ranges from the Kubernetes API instead of BGP. Capture it:
 
 ```bash
+POD_C=$(kubectl get pod pod-c -o jsonpath='{.status.podIP}')
 docker exec k8s-networking-worker sh -c 'command -v tcpdump || (apt-get update -qq && apt-get install -y -qq tcpdump)' >/dev/null
 docker exec k8s-networking-worker timeout 5 tcpdump -ni eth0 -c 2 icmp &
 sleep 1; kubectl exec pod-a -- ping -c1 $POD_C; wait
@@ -424,6 +488,7 @@ cilium config view | grep -E "^routing-mode "
 First, prove traffic is **readable** on the wire today. Serve a "secret" from `pod-c` and sniff the node's `eth0`:
 
 ```bash
+POD_C=$(kubectl get pod pod-c -o jsonpath='{.status.podIP}')
 kubectl exec pod-c -- sh -c 'echo "the secret sauce is pineapple" > /usr/share/nginx/html/secret.txt'
 docker exec k8s-networking-worker timeout 6 tcpdump -ni eth0 -A "udp port 8472" 2>/dev/null | grep -m1 pineapple &
 sleep 1; kubectl exec pod-a -- curl -s $POD_C/secret.txt; wait
@@ -437,10 +502,15 @@ the secret sauce is pineapple
 Turn on WireGuard:
 
 ```bash
+CILIUM_W=$(kubectl -n kube-system get pod -l k8s-app=cilium --field-selector spec.nodeName=k8s-networking-worker -o jsonpath='{.items[0].metadata.name}')
+CW="kubectl -n kube-system exec $CILIUM_W -c cilium-agent --"
 cilium upgrade --version 1.20.3 --reuse-values \
   --set encryption.enabled=true --set encryption.type=wireguard
 kubectl -n kube-system rollout restart ds/cilium && kubectl -n kube-system rollout status ds/cilium
-cw cilium-dbg encrypt status
+# the restart replaced the agent Pod: look up its new name
+CILIUM_W=$(kubectl -n kube-system get pod -l k8s-app=cilium --field-selector spec.nodeName=k8s-networking-worker -o jsonpath='{.items[0].metadata.name}')
+CW="kubectl -n kube-system exec $CILIUM_W -c cilium-agent --"
+$CW cilium-dbg encrypt status
 docker exec k8s-networking-worker ip -br link show cilium_wg0
 ```
 
@@ -455,9 +525,10 @@ cilium_wg0   UNKNOWN
 Sniff again:
 
 ```bash
+POD_C=$(kubectl get pod pod-c -o jsonpath='{.status.podIP}')
 docker exec k8s-networking-worker timeout 6 tcpdump -ni eth0 -c 4 "udp port 51871" &
 sleep 1; kubectl exec pod-a -- curl -s $POD_C/secret.txt; wait
-docker exec k8s-networking-worker timeout 6 tcpdump -ni eth0 -A 2>/dev/null | grep -c pineapple &
+docker exec k8s-networking-worker timeout 6 tcpdump -ni eth0 -A 2>/dev/null | grep -a pineapple | wc -l &   # lines containing the secret
 sleep 1; kubectl exec pod-a -- curl -s $POD_C/secret.txt; wait
 ```
 
@@ -481,6 +552,7 @@ kubectl -n kube-system rollout restart ds/cilium && kubectl -n kube-system rollo
 In Module 00 we set `socketLB.hostNamespaceOnly=true`. From the **node** (host namespace), Cilium rewrites a Service IP to a backend **inside `connect()`**, before a single packet exists.
 
 ```bash
+POD_B=$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')
 kubectl expose pod pod-b --name pod-b-svc --port 80
 SVC=$(kubectl get svc pod-b-svc -o jsonpath='{.spec.clusterIP}')
 docker exec k8s-networking-worker timeout 6 tcpdump -ni any -c 4 "host $SVC or host $POD_B" &
@@ -498,6 +570,7 @@ You asked for `$SVC`, but **every packet** goes to `pod-b`'s real IP. The Servic
 Now from **inside a Pod**:
 
 ```bash
+SVC=$(kubectl get svc pod-b-svc -o jsonpath='{.spec.clusterIP}')
 kubectl exec pod-a -- sh -c "timeout 4 tcpdump -ni eth0 -c 2 tcp port 80 & sleep 1; curl -s -o /dev/null $SVC; wait"
 ```
 
@@ -528,7 +601,9 @@ kubectl delete svc pod-b-svc
 Try `cilium-health`, you haven't seen it yet:
 
 ```bash
-cw cilium-health status
+CILIUM_W=$(kubectl -n kube-system get pod -l k8s-app=cilium --field-selector spec.nodeName=k8s-networking-worker -o jsonpath='{.items[0].metadata.name}')
+CW="kubectl -n kube-system exec $CILIUM_W -c cilium-agent --"
+$CW cilium-health status
 ```
 
 ```text

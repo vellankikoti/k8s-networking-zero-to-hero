@@ -1,0 +1,83 @@
+# Runs EVERY module's commands on fresh Ubuntu machines, the way a learner
+# would: each ```bash block of each README, in order, in a fresh shell.
+# Catches broken commands, moved URLs and new tool releases before learners do.
+#
+# The modules run in parallel jobs (about 10 minutes in all). Each job builds
+# its own cluster (Module 00 speed run). Jobs that start after Module 05 first
+# load the apps a learner has by then (scripts/ci-course-apps.sh).
+# Module 13 builds its own Calico cluster.
+name: modules-e2e
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "[01][0-9]-*/**"
+      - "big-picture/**"
+      - "visual-lab/**"
+      - "scripts/**"
+      - ".github/workflows/modules-e2e.yml"
+  pull_request:
+    paths:
+      - "[01][0-9]-*/**"
+      - "big-picture/**"
+      - "visual-lab/**"
+      - "scripts/**"
+      - ".github/workflows/modules-e2e.yml"
+  schedule:
+    - cron: "41 5 * * 1"   # every Monday, after the Module 00 test
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  course:
+    name: "modules ${{ matrix.modules }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { modules: "01 02 03 04", apps: false }
+          - { modules: "05 06 09",    apps: true }
+          - { modules: "07",          apps: true }
+          - { modules: "08 12",       apps: true }
+          - { modules: "10 big-picture", apps: true }
+          - { modules: "11",          apps: true }
+          - { modules: "14",          apps: true }
+          - { modules: "15",          apps: true }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools and cluster (Module 00 speed run)
+        run: |
+          ./scripts/install-prereqs.sh
+          ./scripts/setup-cluster.sh
+      - name: Apps from Modules 02-05
+        if: matrix.apps
+        run: ./scripts/ci-course-apps.sh
+      - name: "Every command block of modules ${{ matrix.modules }}"
+        run: KEEP_GOING=1 ./scripts/test-modules.sh ${{ matrix.modules }}
+      - name: On failure, show the cluster state
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide || true
+          kubectl get events -A --sort-by=.lastTimestamp | tail -60 || true
+          cilium status || true
+
+  calico:
+    name: "modules 13 (Calico)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: ./scripts/install-prereqs.sh
+      - name: Module 13, every command block (it builds its own Calico cluster)
+        run: KEEP_GOING=1 ./scripts/test-modules.sh 13
+      - name: On failure, show the cluster state
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide || true
+          kubectl get events -A --sort-by=.lastTimestamp | tail -60 || true

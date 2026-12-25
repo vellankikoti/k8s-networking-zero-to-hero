@@ -45,6 +45,24 @@ Smart pizza chains don't give customers each cook's personal number. They publis
 
 ---
 
+## 🎙️ Watch it live
+
+Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
+
+- Every connection to a kitchen Pod says `(a Pod of Service 'kitchen')`. Watch the **Pod name change** from call to call: that's the Service load balancing. Four calls in a row, real output:
+
+```text
+12:14:11  📦 pod-a ⇄ 🍽️ kitchen-qq54k   💬 GET http://kitchen/ → ✅ 200 in 1 ms
+12:14:11  📦 pod-a ⇄ 🍽️ kitchen-qq54k   💬 GET http://kitchen/ → ✅ 200 in 2 ms
+12:14:11  📦 pod-a ⇄ 🍽️ kitchen-flgdx   💬 GET http://kitchen/ → ✅ 200 in 2 ms
+12:14:11  📦 pod-a ⇄ 🍽️ kitchen-flgdx   💬 GET http://kitchen/ → ✅ 200 in 1 ms
+```
+
+- Scale to 1 replica: every line names the **same** Pod. Delete it: a few lines later, a **new** name appears.
+- The shop calls the kitchen every second; the console folds that into one `🔁 … ×10 more` line every 10 seconds, so your own commands stay easy to spot.
+
+---
+
 ## Before you start
 
 You need the kitchen and pizza-shop from Module 04 (the shop is probably broken right now — perfect):
@@ -57,8 +75,17 @@ kubectl rollout status deploy/kitchen
 
 Keep a second terminal open with the order screen (re-run it whenever the shop Pod is replaced):
 
+<!-- test: timeout 20 -->
 ```bash
 kubectl logs -f deploy/pizza-shop
+```
+
+Start Hubble's connection (it lets the `hubble` command see flows; harmless if it's already running from an earlier module):
+
+```bash
+cilium hubble port-forward &      # Hubble Relay on localhost:4245
+sleep 3                           # give it a moment to start listening
+hubble status
 ```
 
 ---
@@ -79,6 +106,7 @@ kitchen   ClusterIP   10.96.143.30   <none>        80/TCP    3s
 
 Now point the shop at the **name** `kitchen` instead of a Pod IP:
 
+<!-- test: timeout 120 -->
 ```bash
 kubectl set env deploy/pizza-shop KITCHEN_URL=http://kitchen
 kubectl rollout status deploy/pizza-shop
@@ -218,6 +246,7 @@ kitchen-z8s4p   IPv4          80      10.244.1.173,10.244.2.153,10.244.2.121   5
 
 Watch it update live in a third terminal while you delete Pods:
 
+<!-- test: timeout 15 -->
 ```bash
 kubectl get endpointslices -l kubernetes.io/service-name=kitchen -w
 ```
@@ -226,6 +255,7 @@ The **EndpointSlice controller** (in the control plane) watches every Pod matchi
 
 ### The ClusterIP lives nowhere
 
+<!-- test: fails -->
 ```bash
 SVC_IP=$(kubectl get svc kitchen -o jsonpath='{.spec.clusterIP}')
 kubectl exec pod-a -- ping -c2 -W1 $SVC_IP
@@ -238,8 +268,9 @@ kubectl exec pod-a -- ping -c2 -W1 $SVC_IP
 You can't ping it. Look for it on any interface — in a Pod or on a node:
 
 ```bash
-kubectl exec pod-a -- ip addr | grep -c $SVC_IP                   # 0
-docker exec k8s-networking-worker ip addr | grep -c $SVC_IP         # 0
+SVC_IP=$(kubectl get svc kitchen -o jsonpath='{.spec.clusterIP}')
+kubectl exec pod-a -- ip addr | grep -q $SVC_IP && echo "pod-a: found it" || echo "pod-a: no interface has $SVC_IP"
+docker exec k8s-networking-worker ip addr | grep -q $SVC_IP && echo "node: found it" || echo "node: no interface has $SVC_IP"
 ```
 
 **No interface anywhere owns `10.96.143.30`.** It is a **virtual IP**: a key in a lookup table. Only `IP + port` combinations defined in the Service (`10.96.143.30:80/TCP`) exist. ICMP (ping) has no port, so nothing answers.
@@ -264,6 +295,9 @@ ID   Frontend              Service Type   Backend
 And the raw BPF map in the kernel:
 
 ```bash
+CILIUM_WORKER=$(kubectl -n kube-system get pod -l k8s-app=cilium \
+  --field-selector spec.nodeName=k8s-networking-worker -o name)
+SVC_IP=$(kubectl get svc kitchen -o jsonpath='{.spec.clusterIP}')
 kubectl -n kube-system exec $CILIUM_WORKER -c cilium-agent -- cilium-dbg bpf lb list | grep -A3 $SVC_IP
 ```
 
@@ -286,7 +320,7 @@ hubble observe --from-pod default/pod-a --to-label app=kitchen --last 3
 Classic Kubernetes runs **kube-proxy** on every node, which writes `iptables` rules for every Service and every endpoint. Our cluster has none:
 
 ```bash
-docker exec k8s-networking-worker sh -c 'iptables-save | grep -c KUBE-SVC'
+docker exec k8s-networking-worker sh -c 'iptables-save | grep KUBE-SVC | wc -l'
 ```
 
 ```text
@@ -320,7 +354,7 @@ kubectl rollout status deploy/kitchen
 `whoami` has a trick: `POST /health` with a status code makes its health check return that code. Make one cook sick:
 
 ```bash
-SICK=$(kubectl get pod -l app=kitchen -o jsonpath='{.items[0].metadata.name}')
+SICK=$(kubectl get pod -l app=kitchen --sort-by=.metadata.creationTimestamp -o jsonpath='{.items[-1:].metadata.name}')   # the newest cook
 SICK_IP=$(kubectl get pod $SICK -o jsonpath='{.status.podIP}')
 kubectl exec pod-a -- curl -s -X POST -d 500 http://$SICK_IP/health
 sleep 4
@@ -350,10 +384,14 @@ kubectl get endpointslices -l kubernetes.io/service-name=kitchen \
 The order screen shows **only the two healthy cooks**, and **no errors**. Heal the sick cook:
 
 ```bash
+SICK=$(kubectl get pod -l app=kitchen --sort-by=.metadata.creationTimestamp -o jsonpath='{.items[-1:].metadata.name}')   # the newest cook
+SICK_IP=$(kubectl get pod $SICK -o jsonpath='{.status.podIP}')
 kubectl exec pod-a -- curl -s -X POST -d 200 http://$SICK_IP/health
+sleep 4                                   # the readiness probe runs every 2 s
+kubectl get pods -l app=kitchen
 ```
 
-A few seconds later it's `1/1` and back in rotation.
+All three are `1/1` again: the cook is back in rotation.
 
 | Probe | Question | On failure |
 |---|---|---|
@@ -504,6 +542,7 @@ kubectl patch svc kitchen-nodeport -p '{"spec":{"externalTrafficPolicy":"Cluster
 
 In the cloud, `type: LoadBalancer` makes AWS/GCP/Azure create a load balancer with a public IP. On kind, **Cilium LB IPAM** hands out an IP from the pool you created in Module 00, and **L2 announcements** make Cilium answer ARP for it on the Docker network:
 
+<!-- test: timeout 60 -->
 ```bash
 kubectl get ciliumloadbalancerippools          # created in Module 00
 kubectl apply -f 05-services/manifests/kitchen-loadbalancer.yaml

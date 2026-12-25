@@ -37,12 +37,22 @@ No app changes. No sidecars. No sampling.
 
 ---
 
+## 🎙️ Watch it live
+
+Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
+
+- The console **is** built on Hubble, the tool this module teaches. Put one console line next to the raw `hubble observe` lines for the same request: one sentence on the left, 10–20 events on the right. This module teaches you to read the right-hand side, which has far more detail.
+- **🛰️ Traffic map tab:** this module's Hubble UI, inside the console.
+
+---
+
 ## Before you start
 
 You need the cluster from Module 00, `pod-a/b/c` (Module 02), the kitchen (3 replicas) + Service, and the pizza-shop pointing at `http://kitchen` (Module 05).
 
 ```bash
 cilium hubble port-forward &      # Relay on localhost:4245 (keep it running)
+sleep 3                           # give the port-forward a moment to start listening
 hubble status
 ```
 
@@ -68,6 +78,7 @@ Connected Nodes: 3/3
 
 ### Everything, live
 
+<!-- test: timeout 10 -->
 ```bash
 hubble observe --follow
 ```
@@ -76,6 +87,7 @@ A firehose. Press `Ctrl-C`. Let's filter.
 
 ### Filters you'll use every day
 
+<!-- test: timeout 90 -->
 ```bash
 # Everything pod-a sent or received
 hubble observe --pod default/pod-a --last 10
@@ -250,6 +262,7 @@ hubble observe --verdict DROPPED --last 1000 -o json | jq -r '.flow.drop_reason_
 
 ## Part 4 — Hubble UI: the live service map 🗺️
 
+<!-- test: timeout 15 -->
 ```bash
 cilium hubble ui
 ```
@@ -295,6 +308,7 @@ kubectl -n cilium-monitoring rollout status deploy/grafana
 
 ```bash
 kubectl -n cilium-monitoring port-forward svc/prometheus 9090:9090 &
+sleep 3                           # give the port-forward a moment to start listening
 ```
 
 Open `http://localhost:9090` (browser lab: add `--address 0.0.0.0` and open port `9090`, [see Module 00](../00-setup/README.md#opening-a-web-ui-from-killercoda-iximiuz-labs-or-a-remote-vm)) and try these queries (or use curl as below):
@@ -313,6 +327,11 @@ Open `http://localhost:9090` (browser lab: add `--address 0.0.0.0` and open port
 From the terminal:
 
 ```bash
+# a fresh Prometheus needs a minute or two to collect data: wait until it has Hubble flows
+for i in $(seq 24); do
+  curl -s localhost:9090/api/v1/query --data-urlencode 'query=hubble_flows_processed_total' | grep -q '"result":\[{' && break
+  sleep 5
+done
 curl -s localhost:9090/api/v1/query \
   --data-urlencode 'query=sum(rate(hubble_flows_processed_total[1m])) by (verdict)' \
   | jq -c '.data.result[] | [.metric.verdict, .value[1]]'
@@ -337,6 +356,7 @@ curl -s localhost:9090/api/v1/label/__name__/values | jq -r '.data[]' | grep ^hu
 
 ```bash
 kubectl -n cilium-monitoring port-forward svc/grafana 3000:3000 &
+sleep 3                           # give the port-forward a moment to start listening
 ```
 
 Open `http://localhost:3000` (browser lab: add `--address 0.0.0.0` and open port `3000`) (anonymous access is enabled in this example). Go to **Dashboards** and open:
@@ -359,7 +379,7 @@ kubectl exec pod-a -- sh -c 'for i in $(seq 300); do curl -s -o /dev/null kitche
 Then make a kitchen Pod "sick" (Module 05 trick) and watch the **Hubble L7** dashboard and the drops panel react:
 
 ```bash
-SICK_IP=$(kubectl get pod -l app=kitchen -o jsonpath='{.items[0].status.podIP}')
+SICK_IP=$(kubectl get pod -l app=kitchen --sort-by=.metadata.creationTimestamp -o jsonpath='{.items[-1:].status.podIP}')   # the newest cook
 kubectl exec pod-a -- curl -s -X POST -d 500 http://$SICK_IP/health
 # ...watch a minute, then heal it:
 kubectl exec pod-a -- curl -s -X POST -d 200 http://$SICK_IP/health

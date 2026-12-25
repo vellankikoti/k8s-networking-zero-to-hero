@@ -6,7 +6,7 @@ SYN_SENT means "I knocked and NOBODY answered": a firewall/policy is
 silently dropping, or the destination doesn't exist. That's a TIMEOUT.
 (A closed port answers with a reset instantly: "connection refused".)
 
-    sudo python3 03_retransmit_radar.py 30
+    python3 03_retransmit_radar.py 30
 """
 import sys
 from collections import Counter

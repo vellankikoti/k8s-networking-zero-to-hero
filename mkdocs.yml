@@ -60,6 +60,7 @@ theme:
 nav:
   - Home: README.md
   - Start here:
+      - "★ The big picture (45 min)": big-picture/README.md
       - "00 · Build your lab": 00-setup/README.md
   - Foundations:
       - "01 · Linux networking by hand": 01-linux-networking/README.md

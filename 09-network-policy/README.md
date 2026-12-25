@@ -66,6 +66,22 @@ How Cilium enforces it: every Pod gets a **security identity** (a number derived
 
 ---
 
+## 🎙️ Watch it live
+
+Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
+
+This is the module where the console shines. Every packet a policy stops is a red line, with the reason:
+
+```text
+12:11:18  📦 pod-a ─▶ 📦 pod-b :80   🚫 BLOCKED by a network policy
+```
+
+- Apply the default-deny policy: the shop's `🔁 … ✅ 200` heartbeat turns into red `🚫 BLOCKED` lines.
+- Add each allow rule: watch exactly which arrows turn green again, and which stay red.
+- **🛰️ Traffic map tab:** the same drops as red lines on Hubble UI's map.
+
+---
+
 ## Before you start
 
 You need `pod-a`, `pod-c`, the `kitchen` (3 replicas) + Service, and `pizza-shop` → `http://kitchen`.
@@ -79,6 +95,7 @@ kubectl get networkpolicy,cnp          # should be empty
 
 Open two extra terminals:
 
+<!-- test: timeout 15 -->
 ```bash
 # Terminal 2: the order screen
 kubectl logs -f deploy/pizza-shop
@@ -97,14 +114,24 @@ kubectl exec pod-a -- curl -s -o /dev/null -w "%{http_code}\n" kitchen
 200
 ```
 
+Start Hubble's connection (it lets the `hubble` command see flows; harmless if it's already running from an earlier module):
+
+```bash
+cilium hubble port-forward &      # Hubble Relay on localhost:4245
+sleep 3                           # give it a moment to start listening
+hubble status
+```
+
 ---
 
 ## Step 1 — Lock every door: default deny ingress
 
 Read [`manifests/01-default-deny.yaml`](./manifests/01-default-deny.yaml): `podSelector: {}` (every Pod in the namespace) with `policyTypes: [Ingress]` and **no** ingress rules = nothing gets in.
 
+<!-- test: fails -->
 ```bash
 kubectl apply -f 09-network-policy/manifests/01-default-deny.yaml
+sleep 3                     # give Cilium a moment to start enforcing the policy
 kubectl exec pod-a -- curl -s -o /dev/null -w "%{http_code}\n" --max-time 2 kitchen
 ```
 
@@ -162,6 +189,7 @@ Order screen, within a second:
 
 And the tester?
 
+<!-- test: fails -->
 ```bash
 kubectl exec pod-a -- curl -s -o /dev/null -w "%{http_code}\n" --max-time 2 kitchen
 ```
@@ -194,6 +222,7 @@ Read [`manifests/03-kitchen-l7.yaml`](./manifests/03-kitchen-l7.yaml):
 
 ```bash
 kubectl apply -f 09-network-policy/manifests/03-kitchen-l7.yaml
+sleep 3                     # give Cilium a moment to start enforcing the policy
 for p in / /api/menu /admin; do
   echo -n "GET $p -> "; kubectl exec pod-a -- curl -s -o /dev/null -w "%{http_code}\n" kitchen$p
 done
@@ -255,6 +284,7 @@ kubectl exec pod-a -- dig +short api.github.com
 
 Any other name is **refused by Cilium's DNS proxy** — fast and clear:
 
+<!-- test: fails -->
 ```bash
 kubectl exec pod-a -- nslookup example.com
 ```
@@ -265,6 +295,7 @@ kubectl exec pod-a -- nslookup example.com
 
 Even other Pods inside the cluster are now off-limits for `pod-a`:
 
+<!-- test: fails -->
 ```bash
 kubectl exec pod-a -- curl -s -o /dev/null -w "%{http_code}\n" --max-time 2 http://$(kubectl get pod pod-c -o jsonpath='{.status.podIP}')
 ```
@@ -293,6 +324,7 @@ kubectl -n kube-system exec $CILIUM_WORKER -c cilium-agent -- cilium-dbg fqdn ca
 
 Now from a normal internet connection:
 
+<!-- test: fails -->
 ```bash
 kubectl exec pod-a -- curl -s -o /dev/null -w "%{http_code}\n" --max-time 5 https://api.github.com   # allowed
 kubectl exec pod-a -- curl -s -o /dev/null -w "%{http_code}\n" --max-time 5 https://example.com      # blocked
@@ -307,7 +339,8 @@ The first one succeeds; the second fails at DNS (`exit code 6: could not resolve
 ## Clean up
 
 ```bash
-kubectl delete -f 09-network-policy/manifests/
+kubectl delete -f 09-network-policy/manifests/ --ignore-not-found
+sleep 5                     # give Cilium a few seconds to remove the policy and its DNS rules
 kubectl exec pod-a -- curl -s -o /dev/null -w "%{http_code}\n" kitchen     # 200 again
 ```
 

@@ -50,6 +50,14 @@ The big idea to remember: **Calico mostly configures standard Linux features** (
 
 ---
 
+## 🎙️ Watch it live
+
+Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
+
+This module builds a **different** cluster with Calico instead of Cilium, so the console (which reads Cilium's Hubble) has nothing to show here. Calico has its own live view: **Whisker**, which you'll open in this module. It shows the same kind of story: every flow, and which policy allowed or denied it.
+
+---
+
 ## Part 0 — Build the Calico lab cluster
 
 > 💻 **Resources:** two kind clusters at once means 6 node containers. If your laptop has 8 GB RAM, delete the Cilium cluster first (`kind delete cluster --name k8s-networking`) and recreate it later with `./scripts/setup-cluster.sh`.
@@ -122,8 +130,15 @@ Now read [`manifests/installation.yaml`](./manifests/installation.yaml): every l
 
 ```bash
 kubectl create -f 13-calico-deep-dive/manifests/installation.yaml
-watch kubectl get tigerastatus      # Ctrl-C when everything is AVAILABLE=True (2–4 min)
+# the operator now builds Calico (2–4 min). Wait for the parts that carry traffic:
+# calico-node (one per node: routes + policy) and the controller. No Ctrl-C needed.
+until kubectl -n calico-system get ds/calico-node deploy/calico-kube-controllers >/dev/null 2>&1; do sleep 5; done
+kubectl -n calico-system rollout status ds/calico-node --timeout=10m
+kubectl -n calico-system rollout status deploy/calico-kube-controllers --timeout=5m
+kubectl get tigerastatus
 ```
+
+> The extras (`apiserver`, `goldmane`, `whisker`) can take another minute to say `AVAILABLE True`. You don't need them until the Whisker step near the end; run `kubectl get tigerastatus` again any time to check.
 
 ```text
 NAME        AVAILABLE   PROGRESSING   DEGRADED   SINCE
@@ -263,7 +278,8 @@ kubectl delete -f 13-calico-deep-dive/manifests/many-pods.yaml
 ```bash
 kubectl exec web-a -- ip -br addr show eth0
 kubectl exec web-a -- ip route
-kubectl exec web-a -- ping -c1 -W1 192.168.120.5 >/dev/null; kubectl exec web-a -- ip neigh
+WEB_B=$(kubectl get pod web-b -o jsonpath='{.status.podIP}')
+kubectl exec web-a -- ping -c1 -W1 $WEB_B >/dev/null; kubectl exec web-a -- ip neigh   # talk to someone, then look at the ARP table
 ```
 
 ```text
@@ -371,13 +387,14 @@ IP 192.168.33.70 > 192.168.120.4: ICMP echo reply, id 7, seq 1, length 64
 ### 💥 Kill BGP and watch routes vanish
 
 ```bash
+WEB_C=$(kubectl get pod web-c -o jsonpath='{.status.podIP}')
 docker pause calico-lab-worker2                 # freeze the whole node: its BGP speaker goes silent
 # BGP only declares a silent peer dead when its "hold timer" expires (a few minutes). Watch:
 until ! docker exec calico-lab-worker ip route | grep -q "via $(docker inspect -f '{{.NetworkSettings.Networks.kind.IPAddress}}' calico-lab-worker2)"; do
   date +%T; docker exec calico-lab-worker ip route | grep proto | grep -v blackhole; sleep 15
 done
 echo "💥 routes to worker2's blocks are GONE"
-kubectl exec web-a -- ping -c2 -W1 $WEB_C          # fails: no route
+kubectl exec web-a -- ping -c2 -W1 $WEB_C || echo "✋ no route, so the ping fails: exactly what we expected"
 docker unpause calico-lab-worker2
 sleep 30; docker exec calico-lab-worker ip route | grep proto   # back
 ```
@@ -427,6 +444,7 @@ blackhole 10.10.12.0/26 proto 80
 Now capture both kinds of traffic at once:
 
 ```bash
+WEB_C=$(kubectl get pod web-c -o jsonpath='{.status.podIP}')
 TUN_C=$(kubectl -n tunnel get pod tun-c -o jsonpath='{.status.podIP}')
 docker exec calico-lab-worker timeout 8 tcpdump -ni eth0 -c 6 "icmp or udp port 4789" &
 sleep 1
@@ -467,6 +485,7 @@ docker exec calico-lab-worker iptables-save -t nat | grep "$SVC_IP"
 Follow the chain:
 
 ```bash
+SVC_IP=$(kubectl get svc web -o jsonpath='{.spec.clusterIP}')
 CHAIN=$(docker exec calico-lab-worker iptables-save -t nat | grep "$SVC_IP" | grep -o "KUBE-SVC-[A-Z0-9]*" | head -1)
 docker exec calico-lab-worker iptables-save -t nat | grep "^-A $CHAIN"
 ```
@@ -519,6 +538,7 @@ kubectl exec web-a -- curl -s -m 2 -o /dev/null -w "%{http_code}\n" $WEB_B
 Every Pod gets two chains on its node: **`cali-tw-<cali dev>`** ("**t**o **w**orkload", ingress) and **`cali-fw-<cali dev>`** ("**f**rom **w**orkload", egress). Find `web-b`'s:
 
 ```bash
+WEB_B=$(kubectl get pod web-b -o jsonpath='{.status.podIP}')
 WEB_B_DEV=$(docker exec calico-lab-worker ip route | grep "^$WEB_B " | awk '{print $3}')
 echo $WEB_B_DEV
 docker exec calico-lab-worker iptables -L cali-tw-$WEB_B_DEV -n -v
@@ -527,6 +547,8 @@ docker exec calico-lab-worker iptables -L cali-tw-$WEB_B_DEV -n -v
 Now apply **default deny** for `role=web` Pods and look again:
 
 ```bash
+WEB_B=$(kubectl get pod web-b -o jsonpath='{.status.podIP}')
+WEB_B_DEV=$(docker exec calico-lab-worker ip route | grep "^$WEB_B " | awk '{print $3}')
 kubectl apply -f 13-calico-deep-dive/manifests/policy-default-deny.yaml
 sleep 2
 kubectl exec web-a -- curl -s -m 2 -o /dev/null -w "%{http_code}\n" $WEB_B ; echo "exit=$?"
@@ -536,6 +558,7 @@ docker exec calico-lab-worker iptables -L cali-tw-$WEB_B_DEV -n -v
 The `curl` times out (exit `28`), and the chain now jumps to a policy chain (`cali-pi-…`, **p**olicy **i**nbound) and ends with a **DROP** whose packet counter just went up. Now allow `web-a`:
 
 ```bash
+WEB_B=$(kubectl get pod web-b -o jsonpath='{.status.podIP}')
 kubectl apply -f 13-calico-deep-dive/manifests/policy-allow-web-a.yaml
 sleep 2
 kubectl exec web-a -- curl -s -m 2 -o /dev/null -w "%{http_code}\n" $WEB_B
@@ -545,7 +568,9 @@ docker exec calico-lab-worker sh -c 'iptables-save -t filter | grep "^-A cali-pi
 You'll find a rule matching the **source IPs of Pods labelled `app=web-a`** through an **ipset** (`cali40s:…`). Look inside it:
 
 ```bash
-kubectl exec -n calico-system $NODEPOD -c calico-node -- sh -c 'ipset list | grep -A8 "^Name: cali40s" | head -20'    # calico-node is hostNetwork: same kernel ipsets as the node
+NODEPOD=$(kubectl get pod -n calico-system -l k8s-app=calico-node \
+  --field-selector spec.nodeName=calico-lab-worker -o name)
+kubectl exec -n calico-system $NODEPOD -c calico-node -- ipset list | grep -A8 "^Name: cali40s" | head -20    # calico-node is hostNetwork: same kernel ipsets as the node
 ```
 
 The set contains `web-a`'s IP. Delete and recreate `web-a`, and the set updates within a second: **labels → IPs → ipsets → iptables**, kept in sync by Felix.
@@ -566,16 +591,24 @@ kubectl -n tunnel exec tun-a -- curl -s -m 3 -o /dev/null -w "%{http_code}\n" ht
 
 ### See it in Whisker (Calico's flow UI)
 
+Make sure Whisker is up (it's one of the extras the operator installs last):
+
 ```bash
-kubectl port-forward -n calico-system svc/whisker 8081:8081
+until kubectl -n calico-system get deploy/whisker >/dev/null 2>&1; do sleep 5; done
+kubectl -n calico-system rollout status deploy/whisker --timeout=5m
 ```
 
-Open <http://localhost:8081> (Killercoda / iximiuz Labs: add `--address 0.0.0.0` and open port `8081` in the lab's port menu, [see Module 00](../00-setup/README.md#opening-a-web-ui-from-killercoda-iximiuz-labs-or-a-remote-vm)), re-run the curls, and watch **allowed** and **denied** flows appear with the policy that decided them. That's the same job as Hubble in Module 08.
+<!-- test: timeout 15 -->
+```bash
+kubectl port-forward -n calico-system svc/whisker 8081:8443     # Whisker serves HTTPS on 8443
+```
+
+Open <https://localhost:8081> (it uses a self-signed certificate: accept the browser's warning, or click "Advanced → Proceed"). Killercoda / iximiuz Labs: add `--address 0.0.0.0` and open port `8081` in the lab's port menu, [see Module 00](../00-setup/README.md#opening-a-web-ui-from-killercoda-iximiuz-labs-or-a-remote-vm)), re-run the curls, and watch **allowed** and **denied** flows appear with the policy that decided them. That's the same job as Hubble in Module 08.
 
 Clean up the policies:
 
 ```bash
-kubectl delete -f 13-calico-deep-dive/manifests/global-deny-external.yaml \
+kubectl delete --ignore-not-found -f 13-calico-deep-dive/manifests/global-deny-external.yaml \
   -f 13-calico-deep-dive/manifests/policy-allow-web-a.yaml \
   -f 13-calico-deep-dive/manifests/policy-default-deny.yaml
 ```
@@ -607,7 +640,8 @@ Both are production-grade. Having taken both apart, you can now run, compare and
 
 ```bash
 kind delete cluster --name calico-lab
-kubectl config use-context kind-k8s-networking     # back to the Cilium cluster (if it still exists)
+kubectl config use-context kind-k8s-networking 2>/dev/null \
+  || echo "No Cilium cluster any more: rebuild it with ./scripts/setup-cluster.sh"   # back to the Cilium cluster
 ```
 
 ---

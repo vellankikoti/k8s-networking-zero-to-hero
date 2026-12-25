@@ -6,7 +6,7 @@ on modern kernels (5.17+), says WHY: NO_SOCKET, NETFILTER_DROP,
 TC_INGRESS, OTHERHOST, ... We count drops by reason and by the kernel
 function that dropped them.
 
-    sudo python3 04_drop_detective.py 20
+    python3 04_drop_detective.py 20
 """
 import sys
 from collections import Counter

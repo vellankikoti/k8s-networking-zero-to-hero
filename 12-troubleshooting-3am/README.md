@@ -56,11 +56,32 @@ Always use: `curl -sS -m 3 -o /dev/null -w "%{http_code}\n" URL; echo "exit=$?"`
 
 ---
 
+## 🎙️ Watch it live
+
+Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
+
+**At 3 AM, open the console first.** Every incident in this module leaves a trace there before you've typed a single debugging command:
+
+- `🚫 BLOCKED by a network policy`: a policy (Module 09).
+- `🚫 DROPPED: …` with another reason, or `👻 nobody at …`: a dead Pod IP or a broken route (Modules 04, 05).
+- `asks 📒 … → NXDOMAIN`: a DNS name that doesn't exist (Module 06).
+- **Nothing at all** when you curl: the request never left the Pod. Look at the Pod itself.
+
+---
+
 ## Before you start
 
 You need the cluster from Module 00 and the Hubble port-forward (`cilium hubble port-forward &`). Each incident lives in its own namespace.
 
 > 🙈 **Don't read the YAML files first.** Deploy, observe the symptoms, and investigate with the method. Solutions are in collapsible sections.
+
+Start Hubble's connection (it lets the `hubble` command see flows; harmless if it's already running from an earlier module):
+
+```bash
+cilium hubble port-forward &      # Hubble Relay on localhost:4245
+sleep 3                           # give it a moment to start listening
+hubble status
+```
 
 ---
 
@@ -162,6 +183,7 @@ Fix it properly: allow the storefront (or, as the incident's quick fix, delete t
 
 ```bash
 kubectl -n prod-incident delete cnp deny-storefront
+sleep 2                     # give Cilium a moment to apply the change
 kubectl -n prod-incident exec storefront -- curl -sS -m 3 -o /dev/null -w "%{http_code}\n" http://checkout-svc
 ```
 
@@ -226,6 +248,7 @@ The Service sends traffic to **`targetPort: 8080`**, but nginx listens on **80**
 ```bash
 kubectl -n incident-2 patch svc menu --type=json \
   -p '[{"op":"replace","path":"/spec/ports/0/targetPort","value":80}]'
+sleep 2                     # give Cilium a moment to apply the change
 kubectl -n incident-2 exec customer -- curl -sS -m 3 -o /dev/null -w "%{http_code}\n" http://menu
 ```
 
@@ -266,7 +289,10 @@ exit=6
 Exit **6** → DNS. But CoreDNS is fine for everyone else:
 
 ```bash
-kubectl run dns-check --rm -it --restart=Never --image=nicolaka/netshoot -- nslookup kubernetes.default
+kubectl run dns-check --restart=Never --image=nicolaka/netshoot -- nslookup kubernetes.default
+kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/dns-check --timeout=120s
+kubectl logs dns-check          # a Pod in the default namespace resolves names fine
+kubectl delete pod dns-check
 ```
 
 <details>
@@ -293,6 +319,7 @@ Fix: add an egress rule for DNS ([`solutions/incident-3-allow-dns.yaml`](./solut
 
 ```bash
 kubectl apply -f 12-troubleshooting-3am/solutions/incident-3-allow-dns.yaml
+sleep 2                     # give Cilium a moment to apply the change
 kubectl -n incident-3 exec shop -- curl -sS -m 5 -o /dev/null -w "%{http_code}\n" http://payments
 ```
 
@@ -318,6 +345,7 @@ kubectl delete ns prod-incident incident-2 incident-3
 
 ### "Is it DNS?"
 
+<!-- test: skip cheat-sheet template with placeholders (POD, NS...) -->
 ```bash
 kubectl exec POD -- cat /etc/resolv.conf
 kubectl exec POD -- nslookup SVC.NAMESPACE
@@ -327,6 +355,7 @@ hubble observe --protocol dns --from-pod NS/POD --last 20
 
 ### Services and endpoints
 
+<!-- test: skip cheat-sheet template with placeholders (POD, NS...) -->
 ```bash
 kubectl get svc SVC -o wide                                  # selector, ports
 kubectl get endpointslices -l kubernetes.io/service-name=SVC # who's behind it
@@ -345,6 +374,7 @@ kubectl describe pod POD | grep -A5 Readiness                # why not Ready?
 
 ### Pod networking
 
+<!-- test: skip cheat-sheet template with placeholders (POD, NS...) -->
 ```bash
 kubectl exec POD -- ip addr; kubectl exec POD -- ip route
 kubectl exec POD -- ss -tlnp                                 # what is listening?
@@ -354,6 +384,7 @@ kubectl -n NS debug POD --profile=netadmin --image=nicolaka/netshoot --target=CO
 
 ### Cilium and Hubble
 
+<!-- test: skip cheat-sheet template with placeholders (POD, NS...) -->
 ```bash
 cilium status
 hubble observe --verdict DROPPED --last 50
@@ -367,6 +398,7 @@ cilium connectivity test                                     # full self-test (s
 
 ### Ingress and mesh
 
+<!-- test: skip cheat-sheet template with placeholders (POD, NS...) -->
 ```bash
 kubectl -n emissary port-forward deploy/emissary-ingress 8877 &   # then /ambassador/v0/diag/
 linkerd check; linkerd viz stat deploy -n NS; linkerd viz tap deploy/X -n NS

@@ -6,7 +6,9 @@ prints events as JSON lines (-f json). This module starts bpftrace, reads
 those lines and hands each event to your Python code.
 
 Where does the eBPF run?
-  * ON_NODE unset          -> on this machine (a Linux host or VM, as root)
+  * ON_NODE unset          -> on this machine (a Linux host or VM). Loading eBPF
+                              needs root: if you're not root, bpftrace is started
+                              with sudo for you (you may be asked for your password)
   * ON_NODE="kubectl -n kube-system exec -i bpftrace --"
                            -> inside the kind node's kernel, through the
                               privileged bpftrace Pod (labs/bpftrace-pod.yaml)
@@ -20,6 +22,9 @@ import subprocess
 import sys
 
 ON_NODE = shlex.split(os.environ.get("ON_NODE", ""))
+# Option A (this machine) needs root for eBPF. Rather than making you remember
+# "sudo here, no sudo there", only the bpftrace process gets sudo, and only if needed.
+WHERE = ON_NODE if ON_NODE else ([] if os.geteuid() == 0 else ["sudo"])
 
 # The lab cluster's address plan (Module 00). Override with env vars if yours differs.
 NETS = [
@@ -50,7 +55,7 @@ def ip4(byte_list):
 
 def run_on_node(cmd):
     """Run a command where the eBPF runs (locally or in the node Pod)."""
-    return subprocess.run(ON_NODE + cmd, capture_output=True, text=True).stdout
+    return subprocess.run(WHERE + cmd, capture_output=True, text=True).stdout
 
 
 def events(script, seconds=None):
@@ -67,7 +72,7 @@ def events(script, seconds=None):
     if seconds:
         script += "\ninterval:s:%d { exit(); }" % seconds
     guard = ["timeout", str(seconds + 10)] if seconds else []
-    cmd = ON_NODE + guard + ["bpftrace", "-f", "json", "-e", script]
+    cmd = WHERE + guard + ["bpftrace", "-f", "json", "-e", script]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
         for line in proc.stdout:
@@ -83,7 +88,7 @@ def events(script, seconds=None):
         real_errors = [l for l in err.splitlines() if "ERROR" in l and "RLIMIT_MEMLOCK" not in l]
         if real_errors:
             print("\n".join(real_errors), file=sys.stderr)
-            print("💡 Are you root? Is bpftrace installed? See 15-ebpf-python/README.md Part 1.",
+            print("💡 Is bpftrace installed? Can you use sudo? See 15-ebpf-python/README.md Part 1.",
                   file=sys.stderr)
 
 
