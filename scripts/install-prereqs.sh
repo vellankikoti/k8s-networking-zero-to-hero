@@ -51,7 +51,7 @@ fi
 # 2. Kind
 if ! command -v kind >/dev/null 2>&1; then
   echo "📦 Installing kind..."
-  curl -fsSLo --retry 5 --retry-all-errors /tmp/kind "https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-${ARCH}"
+  curl --retry 5 --retry-all-errors -fsSLo /tmp/kind "https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-${ARCH}"
   chmod +x /tmp/kind
   sudo mv /tmp/kind /usr/local/bin/kind
 else
@@ -62,7 +62,7 @@ fi
 if ! command -v kubectl >/dev/null 2>&1; then
   echo "📦 Installing kubectl..."
   KUBECTL_VERSION=$(curl -fsSL --retry 5 --retry-all-errors https://dl.k8s.io/release/stable.txt)
-  curl -fsSLo --retry 5 --retry-all-errors /tmp/kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${ARCH}/kubectl"
+  curl --retry 5 --retry-all-errors -fsSLo /tmp/kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${ARCH}/kubectl"
   chmod +x /tmp/kubectl
   sudo mv /tmp/kubectl /usr/local/bin/kubectl
 else
@@ -81,7 +81,7 @@ fi
 if ! command -v cilium >/dev/null 2>&1; then
   echo "🐝 Installing Cilium CLI..."
   CILIUM_CLI_VERSION=$(curl -fsSL --retry 5 --retry-all-errors https://raw.githubusercontent.com/cilium/cilium-cli/main/stable.txt)
-  curl -fsSLo --retry 5 --retry-all-errors /tmp/cilium.tar.gz "https://github.com/cilium/cilium-cli/releases/download/${CILIUM_CLI_VERSION}/cilium-linux-${ARCH}.tar.gz"
+  curl --retry 5 --retry-all-errors -fsSLo /tmp/cilium.tar.gz "https://github.com/cilium/cilium-cli/releases/download/${CILIUM_CLI_VERSION}/cilium-linux-${ARCH}.tar.gz"
   sudo tar xzvfC /tmp/cilium.tar.gz /usr/local/bin
   rm -f /tmp/cilium.tar.gz
 else
@@ -92,7 +92,7 @@ fi
 if ! command -v hubble >/dev/null 2>&1; then
   echo "🔭 Installing Hubble CLI..."
   HUBBLE_VERSION=$(curl -fsSL --retry 5 --retry-all-errors https://raw.githubusercontent.com/cilium/hubble/main/stable.txt)
-  curl -fsSLo --retry 5 --retry-all-errors /tmp/hubble.tar.gz "https://github.com/cilium/hubble/releases/download/${HUBBLE_VERSION}/hubble-linux-${ARCH}.tar.gz"
+  curl --retry 5 --retry-all-errors -fsSLo /tmp/hubble.tar.gz "https://github.com/cilium/hubble/releases/download/${HUBBLE_VERSION}/hubble-linux-${ARCH}.tar.gz"
   sudo tar xzvfC /tmp/hubble.tar.gz /usr/local/bin
   rm -f /tmp/hubble.tar.gz
 else
