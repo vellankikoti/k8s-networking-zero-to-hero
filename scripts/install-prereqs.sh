@@ -19,7 +19,7 @@ if [ "${OS}" = "Darwin" ]; then
   brew install kind kubectl helm cilium-cli hubble
   if ! command -v linkerd >/dev/null 2>&1; then
     echo "🔗 Installing Linkerd CLI (edge channel)..."
-    curl --proto '=https' --tlsv1.2 -sSfL --retry 5 --retry-all-errors https://run.linkerd.io/install-edge | sh
+    curl --proto '=https' --tlsv1.2 -sSfL --retry 8 --retry-all-errors https://run.linkerd.io/install-edge | sh
     echo "   Add it to your PATH:  export PATH=\$HOME/.linkerd2/bin:\$PATH"
   fi
   echo "✅ macOS prerequisites installed. Make sure Docker Desktop (or OrbStack/Colima) is running."
@@ -36,7 +36,7 @@ ADDED_DOCKER_GROUP=false
 # 1. Docker Engine
 if ! command -v docker >/dev/null 2>&1; then
   echo "🐳 Installing Docker Engine..."
-  curl -fsSL --retry 5 --retry-all-errors https://get.docker.com | sudo sh
+  curl -fsSL --retry 8 --retry-all-errors https://get.docker.com | sudo sh
   sudo systemctl enable --now docker
 else
   echo "✅ docker already installed ($(docker --version))"
@@ -51,7 +51,7 @@ fi
 # 2. Kind
 if ! command -v kind >/dev/null 2>&1; then
   echo "📦 Installing kind..."
-  curl --retry 5 --retry-all-errors -fsSLo /tmp/kind "https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-${ARCH}"
+  curl --retry 8 --retry-all-errors -fsSLo /tmp/kind "https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-${ARCH}"
   chmod +x /tmp/kind
   sudo mv /tmp/kind /usr/local/bin/kind
 else
@@ -61,8 +61,8 @@ fi
 # 3. kubectl
 if ! command -v kubectl >/dev/null 2>&1; then
   echo "📦 Installing kubectl..."
-  KUBECTL_VERSION=$(curl -fsSL --retry 5 --retry-all-errors https://dl.k8s.io/release/stable.txt)
-  curl --retry 5 --retry-all-errors -fsSLo /tmp/kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${ARCH}/kubectl"
+  KUBECTL_VERSION=$(curl -fsSL --retry 8 --retry-all-errors https://dl.k8s.io/release/stable.txt)
+  curl --retry 8 --retry-all-errors -fsSLo /tmp/kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${ARCH}/kubectl"
   chmod +x /tmp/kubectl
   sudo mv /tmp/kubectl /usr/local/bin/kubectl
 else
@@ -72,7 +72,7 @@ fi
 # 4. Helm
 if ! command -v helm >/dev/null 2>&1; then
   echo "📦 Installing Helm..."
-  curl -fsSL --retry 5 --retry-all-errors https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-4 | bash
+  curl -fsSL --retry 8 --retry-all-errors https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-4 | bash
 else
   echo "✅ helm already installed ($(helm version --short))"
 fi
@@ -80,8 +80,8 @@ fi
 # 5. Cilium CLI
 if ! command -v cilium >/dev/null 2>&1; then
   echo "🐝 Installing Cilium CLI..."
-  CILIUM_CLI_VERSION=$(curl -fsSL --retry 5 --retry-all-errors https://raw.githubusercontent.com/cilium/cilium-cli/main/stable.txt)
-  curl --retry 5 --retry-all-errors -fsSLo /tmp/cilium.tar.gz "https://github.com/cilium/cilium-cli/releases/download/${CILIUM_CLI_VERSION}/cilium-linux-${ARCH}.tar.gz"
+  CILIUM_CLI_VERSION=$(curl -fsSL --retry 8 --retry-all-errors https://raw.githubusercontent.com/cilium/cilium-cli/main/stable.txt)
+  curl --retry 8 --retry-all-errors -fsSLo /tmp/cilium.tar.gz "https://github.com/cilium/cilium-cli/releases/download/${CILIUM_CLI_VERSION}/cilium-linux-${ARCH}.tar.gz"
   sudo tar xzvfC /tmp/cilium.tar.gz /usr/local/bin
   rm -f /tmp/cilium.tar.gz
 else
@@ -91,8 +91,8 @@ fi
 # 6. Hubble CLI
 if ! command -v hubble >/dev/null 2>&1; then
   echo "🔭 Installing Hubble CLI..."
-  HUBBLE_VERSION=$(curl -fsSL --retry 5 --retry-all-errors https://raw.githubusercontent.com/cilium/hubble/main/stable.txt)
-  curl --retry 5 --retry-all-errors -fsSLo /tmp/hubble.tar.gz "https://github.com/cilium/hubble/releases/download/${HUBBLE_VERSION}/hubble-linux-${ARCH}.tar.gz"
+  HUBBLE_VERSION=$(curl -fsSL --retry 8 --retry-all-errors https://raw.githubusercontent.com/cilium/hubble/main/stable.txt)
+  curl --retry 8 --retry-all-errors -fsSLo /tmp/hubble.tar.gz "https://github.com/cilium/hubble/releases/download/${HUBBLE_VERSION}/hubble-linux-${ARCH}.tar.gz"
   sudo tar xzvfC /tmp/hubble.tar.gz /usr/local/bin
   rm -f /tmp/hubble.tar.gz
 else
@@ -105,7 +105,7 @@ if ! command -v linkerd >/dev/null 2>&1; then
   # Linkerd's installer downloads the CLI itself, so retry the whole install
   # (up to 3 times) if a download site has a hiccup.
   for attempt in 1 2 3; do
-    curl --proto '=https' --tlsv1.2 -sSfL --retry 5 --retry-all-errors https://run.linkerd.io/install-edge | sh && break
+    curl --proto '=https' --tlsv1.2 -sSfL --retry 8 --retry-all-errors https://run.linkerd.io/install-edge | sh && break
     [ "$attempt" = 3 ] && { echo "❌ Couldn't download the Linkerd CLI. Check your connection and run this script again."; exit 1; }
     echo "   ...download failed, trying again in 5 seconds"; sleep 5
   done
