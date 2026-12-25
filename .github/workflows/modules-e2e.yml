@@ -12,11 +12,15 @@ on:
     branches: [main]
     paths:
       - "[01][0-9]-*/**"
+      - "big-picture/**"
+      - "visual-lab/**"
       - "scripts/**"
       - ".github/workflows/modules-e2e.yml"
   pull_request:
     paths:
       - "[01][0-9]-*/**"
+      - "big-picture/**"
+      - "visual-lab/**"
       - "scripts/**"
       - ".github/workflows/modules-e2e.yml"
   schedule:
@@ -36,8 +40,8 @@ jobs:
         run: |
           ./scripts/install-prereqs.sh
           ./scripts/setup-cluster.sh
-      - name: Modules 01 to 12, then 14 and 15, every command block
-        run: KEEP_GOING=1 ./scripts/test-modules.sh 01 02 03 04 05 06 07 08 09 10 11 12 14 15
+      - name: Modules 01 to 12, 14 and 15, then the big picture tour: every command block
+        run: KEEP_GOING=1 ./scripts/test-modules.sh 01 02 03 04 05 06 07 08 09 10 11 12 14 15 big-picture
       - name: On failure, show the cluster state
         if: failure()
         run: |

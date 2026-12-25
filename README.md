@@ -39,6 +39,7 @@ By the end, you'll answer all of these **from experience**, not from memory.
 
 | # | Module | You will... | Time |
 |---|---|---|---|
+| ★ | [**The big picture**](./big-picture/README.md) | **Start here.** See the whole network once, live, in 7 stops: the machines, the cables, the packets, Services, DNS, policy and the front door, each in a real UI (Edgeshark, Hubble UI, termshark). Then every module is zooming into something you've already seen | 45 min |
 | 00 | [**Build your lab**](./00-setup/README.md) | Create a 3-node **kind** cluster with **no CNI and no kube-proxy**, see why nodes are `NotReady`, install **Cilium** step by step | 30 min |
 | 01 | [**Linux networking by hand**](./01-linux-networking/README.md) | Build "Pod networking" yourself with namespaces, **veth** cables, a **bridge**, a gateway and **NAT** | 45 min |
 | 02 | [**Pod networking**](./02-pod-networking/README.md) | Create Pods, check their IPs, follow the cable from `eth0` to the node, meet the **pause** container, see what the **CNI** does | 45 min |
@@ -103,13 +104,31 @@ kubectl get nodes
 cilium status
 ```
 
-> 💡 The script is a shortcut. **Module 00 walks you through the same steps by hand** and explains every flag. Do it at least once!
+Then take [**the 45-minute big picture tour**](./big-picture/README.md): it starts the visual lab and walks you through the whole network, live.
+
+> 💡 The script is a shortcut. **Module 00 walks you through the same steps by hand** and explains every flag. Do it right after the tour.
 
 When you're done (or want to start over):
 
 ```bash
 ./scripts/cleanup-all.sh
 ```
+
+---
+
+## 👀 The visual lab: see the network, don't just read about it
+
+```bash
+./scripts/visual-lab.sh up      # ADDRESS=0.0.0.0 in a browser lab
+```
+
+| Window | Shows | Where |
+|---|---|---|
+| 🦈 [Edgeshark](https://github.com/siemens/edgeshark) | the **wiring**: every node, Pod, veth cable and bridge, live | <http://localhost:5001> |
+| 🛰️ Hubble UI | the **traffic**: who talks to whom, allowed or dropped | <http://localhost:12000> |
+| 🔬 termshark | the **packets**, Wireshark-style, inside any Pod | your terminal: `kubectl debug pod-b -it --profile=netadmin --image=nicolaka/netshoot --target=nginx -- termshark -i eth0` |
+
+Keep it open while you work through the modules: whenever a page says "the packet goes from here to there", look at it. `./scripts/visual-lab.sh down` stops it.
 
 ---
 

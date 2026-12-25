@@ -129,7 +129,7 @@ sudo ./sandbox.sh up
 
 ```text
 ✅ 'pod1' is up at 10.244.9.10:  :80 answers, :81 is silently dropped, :82 is closed
-✅ host web server on 127.0.0.1:8088
+✅ host web server on port 8088
 ```
 
 Every "sandbox" output below was **captured for real** this way, on Ubuntu 24.04 with Linux 6.18 and bpftrace 0.20.

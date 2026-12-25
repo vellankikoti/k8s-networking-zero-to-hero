@@ -1,0 +1,103 @@
+# Edgeshark (https://github.com/siemens/edgeshark, MIT license, by Siemens):
+# draws every container's network namespace, veth cable and bridge in your
+# browser, and can open a live Wireshark capture on any of them.
+# Copied from siemens/edgeshark deployments/wget/docker-compose.yaml.
+# Started for you by: ./scripts/visual-lab.sh up
+name: 'edgeshark'
+services:
+    gostwire:
+        image: 'ghcr.io/siemens/ghostwire:stable'
+        pull_policy: always
+        restart: 'unless-stopped'
+        read_only: true
+        # Since the container file system is read-only, explicitly provide a
+        # writable /tmp: on Industrial Edge devices, gostwire copies the IE App
+        # database there in order to look up IE App icons and titles.
+        tmpfs:
+            - /tmp
+        entrypoint:
+        - "/gostwire"
+        - "--http=[::]:5000"
+        - "--brand=Edgeshark"
+        - "--brandicon=PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0yMy4zOCA5LjEzbC0uNDQgMy4zNy0xLjI2IDAtLjAxLS4wOS0uMDQtLjA1LS4wNi0uMDQtLjA3LS4wMS0zLjAxIDAtLjY0IC4wNy0uNTYgLjEzLS4zMyAuMTItLjI5IC4xNS0uMjYgLjE5LS4yMyAuMjItLjE4IC4yNS0uMTQgLjI3LS4xIC4zLS4wNSAuMzMtLjAyIC41MyAuMDQgLjM0IC4wOCAuMzIgLjEyIC4yOSAuMTcgLjI2IC4yIC4yMyAuMjQgLjIgLjI4IC4xNyAuMzEgLjEzIC41MyAuMTUgLjYxIC4wOSAuMjMgLjAxIDMuMy0uMDEgLjA2LS4wMyAuMDUtLjA1IC4wMi0uMDkgLjQ1IDAtLjI1IDEuMzctNy43NSAyLjI1IDAtMTIuMzd6TTkuMTMgMTcuNTlsLjY5IC42MS0xLjE4IC4zOC0xLjQgLjMzLS40OSAuMDkgLjk3LTEuNDEgLjQ5LS44N3pNMS43MSA2LjMybDEuMDcgLjcxIDEuNyAxLjM2IC41NyAuNDktLjEyIC4xNC0uMDcgLjExLS4wMyAuMTEtLjAyIC4xMyAuMDEgLjEyIC44NSA0LjM1LTEuMzQgLjcyLTEuMDYgLjQ3LS44NiAuMy0uNjYgLjE3IC43NC0xLjEzIDIuMDEtMi4zNy0xLjk1LTMuMDYtMS42Ny0zLjA2ek0xMy43NSAxNC42MmwtLjU2LS4xNyAwLTUuMzktLjAxLS4wNy0uMDQtLjA3LS4wNS0uMDYtLjA3LS4wMy0uMDgtLjAyLS4wOCAuMDEtLjA3IC4wNC0uMDUgLjA1LS4wNCAuMDctLjAxIC4wOCAwIDUuMjMtMS4wNi0uMzEgMC00LjY3LS4wMi0uMDctLjAzLS4wNy0uMDUtLjA2LS4wNy0uMDMtLjA4LS4wMi0uMDggLjAxLS4wNyAuMDQtLjA2IC4wNS0uMDMgLjA3LS4wMSAuMDggMCA0LjUzLTEuMzgtLjM2IDAtMy45Mi0uMDEtLjA3LS4wMy0uMDctLjA2LS4wNi0uMDctLjAzLS4wOC0uMDItLjA3IC4wMS0uMDggLjA0LS4wNSAuMDUtLjA0IC4wNy0uMDEgLjA4IDAgMy44LTEuMzctLjMxIDAtMy4xNy0uMDItLjA4LS4wMy0uMDctLjA1LS4wNS0uMDctLjA0LS4wOC0uMDEtLjA4IC4wMS0uMDcgLjAzLS4wNiAuMDYtLjAzIC4wNy0uMDEgLjA4IDAgMy4wNi0xLjMxLS4yNy0uNjMtMy4yOSA3LjQyLTEuMDggLjg5LS4xMXpNMTguMDkgMTAuMDJsLS4yMiAuMDgtLjE5IC4xNi0uMTUgLjItLjA4IC4yNC0uMDEgLjI2IC4wNiAuMjUgLjEyIC4yMiAuMTggLjE3IC4yMSAuMTEgLjI0IC4wNCAuMjQtLjA0IC4yMS0uMTEgLjE4LS4xNyAuMTItLjIyIC4wNi0uMjUtLjAxLS4yNi0uMDgtLjI0LS4xNS0uMi0uMTktLjE2LS4yMi0uMDgtLjA4LS4wMnpNMjAuMDMgOS45NWwtLjIzIC4wOS0uMTkgLjE1LS4xNCAuMjEtLjA4IC4yNC0uMDEgLjI2IC4wNiAuMjUgLjEyIC4yMiAuMTggLjE3IC4yMSAuMTEgLjI0IC4wNCAuMjMtLjA0IC4yMi0uMTEgLjE4LS4xNyAuMTItLjIyIC4wNi0uMjUtLjAyLS4yNi0uMDgtLjI0LS4xNC0uMjEtLjE5LS4xNS0uMjItLjA5LS4wOC0uMDF6TTE4Ljc4IDEwLjY2bC4xMiAuMTcgLjA0IC4yMS0uMDggLjItLjE1IC4xNS0uMjEgLjA1LS4yMS0uMDUtLjE1LS4xNS0uMDgtLjIgLjA0LS4yMSAuMTItLjE3IC4xNS0uMDggLjIyLS4wMXpNMjAuNzIgMTAuNmwuMTIgLjE3IC4wMyAuMjEtLjA3IC4yLS4xNiAuMTQtLjIgLjA2LS4yMS0uMDYtLjE2LS4xNC0uMDctLjIgLjAzLS4yMSAuMTMtLjE3IC4xNS0uMDggLjIxLS4wMXpNMTUuMjEgOC44OGwtLjA4IC4wMy0uMDYgLjA0LS4wNSAuMDctLjAyIC4wNyAwIC4wOCAuMDMgLjA4IC4wNSAuMDYgLjA3IC4wNCAuMDcgLjAyIDIuNzUgLjMyIC4wNy0uMDEgLjA4LS4wMiAuMDYtLjA1IC4wNS0uMDcgLjAyLS4wNyAwLS4wOC0uMDMtLjA3LS4wNS0uMDctLjA3LS4wNC0uMDctLjAyLTIuNzUtLjMxek0xMC44IDMuOTdsLjY1IC4yNiAuNjIgLjI5IC42IC4zMSAuNTcgLjM1IC41NCAuMzggLjUyIC40MSAuNDkgLjQ1IC40NyAuNDcgLjQ0IC41MSAuMjEgLjI3LTEuNDgtLjE3LS4xMiAwLTMuMjIgLjM5LS4xNC0xLjMtLjIyLTEuMDYtLjMtMS4wMS0uMy0uNzd6Ii8+PHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBmaWxsLW9wYWNpdHk9Ii41IiBkPSJNNy4zOCAxMi45NGwwIDEuNDQgLjAxIC4wNyAuMDMgLjA3IC4wNSAuMDUgLjA3IC4wNCAuMDggLjAyIC4wOC0uMDIgLjA3LS4wMyAuMDYtLjA2IC4wMy0uMDcgLjAyLS4wNyAwLTEuMzMgMS4zNyAuMzEgMCAyLjc3IC4wMSAuMDcgLjAzIC4wNyAuMDYgLjA1IC4wNyAuMDQgLjA4IC4wMiAuMDctLjAyIC4wOC0uMDMgLjA1LS4wNiAuMDQtLjA3IC4wMS0uMDcgMC0yLjY1IDEuMzggLjM2IDAgMy43OSAuMDEgLjA3IC4wMyAuMDcgLjA1IC4wNSAuMDcgLjA0IC4wOCAuMDIgLjA4LS4wMiAuMDctLjAzIC4wNi0uMDYgLjAzLS4wNyAuMDItLjA3IDAtMy42NSAxLjA2IC4zMSAwIDQuNDYgLjAxIC4wNyAuMDMgLjA3IC4wNiAuMDYgLjA3IC4wNCAuMDcgLjAxIC4wOC0uMDEgLjA3LS4wNCAuMDYtLjA1IC4wNC0uMDcgLjAxLS4wOCAwLTQuMyAuNTYgLjE3IDAgNS41NS0uNzgtLjQ1LTEuMDQtLjY4LTEuMDMtLjc3LTEuMDItLjg0LTEtLjkzLTEtMS4wMS0uOTgtMS4wOS0uNjUtLjc3LS4xOC0uOTZ6Ii8+PHBhdGggZmlsbC1ydWxlPSJldmVub2RkIiBmaWxsLW9wYWNpdHk9Ii42IiBkPSJNMjEuNTcgMTIuMzJsLjA2IC4wNCAuMDQgLjA1IC4wMiAuMDctLjAyIC4xLS4yNCAuNTMtLjE1IC41My0uMDkgLjUyIDAgLjUyIC4wNiAuNTIgLjE1IC41MiAuMjEgLjUzIC4zMiAuNTkgMCAuMDctLjAyIC4wNi0uMDUgLjA1LS4wNiAuMDMtMy4zMSAuMDEtLjY0LS4wNi0uNTYtLjEzLS4zMy0uMTItLjI5LS4xNi0uMjYtLjE5LS4yMy0uMjEtLjE4LS4yNS0uMTQtLjI4LS4xLS4zLS4wNS0uMzMtLjAyLS41MyAuMDQtLjM0IC4wOC0uMzEgLjEyLS4yOSAuMTctLjI2IC4yLS4yNCAuMjQtLjIgLjI4LS4xNiAuMzEtLjE0IC41My0uMTUgLjYxLS4wOCAuMjMtLjAyIDMgMHpNMTkuMjcgMTUuNjRsLS42NC0uMDEtLjQ4IC4wNC0uMjQgLjA0LS4wMy0uMDgtLjA0IC4xLS4zNSAuMDgtLjM4IC4xNC0uMzEgLjE4LS4yMiAuMTcgLjMyIC4yMSAuMjkgLjEzIC41MSAuMTQgLjU5IC4wOCAuMjEgLjAyIDIuODYgMCAuMDItLjEzLS4wMi0uMTEtLjAzLS4xMS0uMDYtLjExLS4wOS0uMS0uMTktLjE2LS4xOC0uNDctLjExIC4yOS0uMjQtLjEtLjQxLS4xMi0uNDUtLjA5LS4yNC0uMDItLjA1LS4xNXpNMTguNzUgMTIuNTZsLjQ0IDEuMzIgLjQ0LTEuMzJ6TTE3LjM4IDEyLjY5bC40MyAxLjA2IC40NC0xLjE5ek0yMC4zOCAxMi41NmwuNDMgMS4xOSAuNDQtMS4xOXoiLz48cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGZpbGwtb3BhY2l0eT0iLjMiIGQ9Ik0xOS4yNyAxNS42NGwtLjM5IDEuMTcgLjg3IDAtLjM5LTEuMTYgLjQ3IC4wNiAuNDMgLjEgLjQ0IC4xNy0uMzIgLjgzIC44NyAwLS4yNi0uNjUgLjE5IC4xNiAuMDkgLjEgLjA2IC4xMSAuMDMgLjExIC4wMiAuMTEtLjAyIC4xMy0yLjg2IDAtLjYyLS4wNy0uNTMtLjEyLS4zMS0uMTEtLjI3LS4xNS0uMTktLjEzIC4yMi0uMTcgLjMxLS4xOCAuMzgtLjE0IC4zNS0uMDgtLjM0IC45OSAuODEgLjE0LS40LTEuMTUgLjQ4LS4wNiAuMjQtLjAyeiIvPjwvc3ZnPg=="
+        user: "65534"
+        # In order to set only exactly a specific set of capabilities without
+        # any additional Docker container default capabilities, we need to drop
+        # "all" capabilities. Regardless of the order (there ain't one) of YAML
+        # dictionary keys, Docker carries out dropping all capabilities first,
+        # and only then adds capabilities. See also:
+        # https://stackoverflow.com/a/63219871.
+        cap_drop:
+            - ALL
+        cap_add:
+            - CAP_SYS_ADMIN       # change namespaces
+            - CAP_SYS_CHROOT      # change mount namespaces
+            - CAP_SYS_PTRACE      # access nsfs namespace information
+            - CAP_DAC_READ_SEARCH # access/scan /proc/[$PID]/fd itself
+            - CAP_DAC_OVERRIDE    # access container engine unix domain sockets without being rude, erm, root.
+            - CAP_NET_RAW         # pingin' 'round
+            - CAP_NET_ADMIN       # 'nuff tables
+        security_opt:
+            # The default Docker container AppArmor profile blocks namespace
+            # discovery, due to reading from /proc/$PID/ns/* is considered to be
+            # ptrace read/ready operations.
+            - apparmor:unconfined
+        # Essential since we need full PID view.
+        pid: 'host'
+        cgroup: host
+        networks:
+            99-ghost-in-da-edge:
+                priority: 100
+
+    edgeshark:
+        image: 'ghcr.io/siemens/packetflix:stable'
+        pull_policy: 'always'
+        read_only: true
+        restart: 'unless-stopped'
+        entrypoint:
+        - "/packetflix"
+        - "--port=5001"
+        - "--discovery-service=gostwire.ghost-in-da-edge"
+        - "--gw-port=5000"
+        - "--proxy-discovery"
+        - "--debug"
+
+        ports:
+        - "5001:5001"
+
+        # Run as non-root user (baked into the meta data of the image anyway).
+        user: "65534"
+
+        # In order to set only exactly a specific set of capabilities without
+        # any additional Docker container default capabilities, we need to drop
+        # "all" capabilities. Regardless of the order (there ain't one) of YAML
+        # dictionary keys, Docker carries out dropping all capabilities first,
+        # and only then adds capabilities. See also:
+        # https://stackoverflow.com/a/63219871.
+        cap_drop:
+            - ALL
+        cap_add:
+            - CAP_SYS_ADMIN     # change namespaces
+            - CAP_SYS_CHROOT    # change mount namespaces
+            - CAP_SYS_PTRACE    # access nsfs namespace information
+            - CAP_DAC_READ_SEARCH # discover and use bind-mounted network namespaces
+            - CAP_NET_ADMIN     # allow dumpcap to control promisc. mode
+            - CAP_NET_RAW       # capture raw packets, and not that totally burnt stuff
+        security_opt:
+            # The default Docker container AppArmor profile blocks namespace
+            # discovery, due to reading from /proc/$PID/ns/* is considered to be
+            # ptrace read/ready operations.
+            - apparmor:unconfined
+
+        # Essential since we need full PID view.
+        pid: 'host'
+
+        networks:
+            99-ghost-in-da-edge:
+                priority: 100
+
+networks:
+    99-ghost-in-da-edge:
+        name: ghost-in-da-edge
+        internal: false
+        

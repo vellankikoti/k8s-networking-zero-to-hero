@@ -6,6 +6,8 @@
 
 ![What kind builds on your laptop](../docs/images/kind-cluster.svg)
 
+
+> 🗺️ **Brand new to all of this?** Take [the 45-minute big picture tour](../big-picture/README.md) first: it builds the lab with one script and shows you the whole network live. Then come back here and build it again by hand, understanding every step.
 ---
 
 > 🎬 **See it move first:** [Where a Pod IP comes from](https://network.learnk8s.in/animations/#pod-ip) · [Why some Pods have the node's IP](https://network.learnk8s.in/animations/#host-network) · [Why port-forward fails in browser labs](https://network.learnk8s.in/animations/#port-forward). Step through the packet's journey and watch its headers change, then come back and prove it here. (Offline: open `docs/animations/index.html` from your clone.)

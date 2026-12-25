@@ -5,6 +5,7 @@
 #
 #   ./scripts/test-modules.sh 01 02 03       these modules, in this order
 #   ./scripts/test-modules.sh all            01 → 15
+#   ./scripts/test-modules.sh big-picture    the 45-minute tour
 #   KEEP_GOING=1 ./scripts/test-modules.sh all   don't stop at the first failure: list them all
 #   BLOCK_TIMEOUT=90 ...                     per-block time limit (default 900 s)
 #   PAUSE=2 ...                              seconds between blocks (default 2: a human reads before pasting the next one)
@@ -38,7 +39,7 @@ if [ "${MODULES[0]}" = all ]; then MODULES=(01 02 03 04 05 06 07 08 09 10 11 12 
 
 FAILED=(); EMPTY=()
 for M in "${MODULES[@]}"; do
-  DIR=$(ls -d "${M}"-*/ 2>/dev/null | head -1); DIR=${DIR%/}
+  if [ -d "$M" ]; then DIR=$M; else DIR=$(ls -d "${M}"-*/ 2>/dev/null | head -1); DIR=${DIR%/}; fi
   [ -f "$DIR/README.md" ] || { echo "no module $M"; FAILED+=("$M: no such module"); continue; }
   rm -rf "$WORK/$M"; mkdir -p "$WORK/$M"
   python3 - "$DIR/README.md" "$WORK/$M" <<'PY'

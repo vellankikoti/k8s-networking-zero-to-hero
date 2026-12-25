@@ -465,9 +465,10 @@ sleep 5
 curl -s -o /dev/null -w "%{http_code} -> %{redirect_url}\n" -H "Host: secure.pizza.local" http://$GW/
 
 # HTTPS works, verified against our certificate. Envoy needs a few seconds to
-# load a new certificate, so try for up to a minute:
-for i in $(seq 20); do
-  curl -s -o /dev/null --cacert /tmp/tls.crt --resolve secure.pizza.local:31443:127.0.0.1 https://secure.pizza.local:31443/ && break
+# load a new certificate and route, so try for up to two minutes:
+for i in $(seq 40); do
+  curl -s --cacert /tmp/tls.crt --resolve secure.pizza.local:31443:127.0.0.1 \
+    https://secure.pizza.local:31443/ | grep -q Name && break
   sleep 3
 done
 curl -sS --cacert /tmp/tls.crt \
