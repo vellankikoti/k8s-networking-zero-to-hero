@@ -81,12 +81,13 @@ Now you'll install **six tools by hand**, one at a time. For each one you'll lea
 | 1e | `cilium` | Installs and inspects the Cilium CNI | The road-building crew's foreman |
 | 1f | `hubble` | Shows every network flow in the cluster | The traffic camera screens |
 
-**Linux and WSL2 users:** set this once. Most downloads below need your CPU architecture:
+**Linux and WSL2 users:** most downloads below come in two builds, one per CPU type. See which one your machine needs:
 
 ```bash
-ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
-echo $ARCH          # amd64 (Intel/AMD) or arm64 (ARM, e.g. Raspberry Pi, Graviton)
+uname -m      # x86_64 = Intel/AMD (downloads say "amd64"), aarch64 = ARM (downloads say "arm64")
 ```
+
+Every Linux install block below starts by saving that answer in a variable, `ARCH`, so each block works on its own, even in a new terminal. (A variable only lives in the shell that created it: open a new terminal, or start a fresh login shell in the Docker step, and it's gone. That's why the blocks don't rely on one set earlier.)
 
 > **Windows:** install WSL2 with Ubuntu (`wsl --install` in PowerShell), install Docker Desktop with "WSL integration" turned on, then follow the **Linux** instructions inside the Ubuntu terminal.
 >
@@ -185,15 +186,21 @@ Same kernel version. A container isn't a mini computer, it's a fenced-off proces
 
 **Install it** (on Linux we also **check the download's SHA-256 checksum**: a habit worth having for every binary you put on a machine):
 
+**Linux / WSL2:**
+
 ```bash
-# Linux / WSL2 (official release binary + its checksum)
+# official release binary + its checksum
+ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')   # amd64 or arm64: picks the right download
 curl -fsSLO "https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-${ARCH}"
 curl -fsSLO "https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-${ARCH}.sha256sum"
 sha256sum --check kind-linux-${ARCH}.sha256sum                  # must print: kind-linux-...: OK
 sudo install -m 0755 kind-linux-${ARCH} /usr/local/bin/kind
 rm kind-linux-${ARCH}*
+```
 
-# macOS
+**macOS:**
+
+```bash
 brew install kind
 ```
 
@@ -221,16 +228,21 @@ No clusters yet: you'll create one in Step 3 and then see it with `docker ps`.
 
 **Install it** (on Linux we **verify the download's checksum** again: it proves the file wasn't corrupted or swapped on the way):
 
+**Linux / WSL2:**
+
 ```bash
-# Linux / WSL2
+ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')   # amd64 or arm64: picks the right download
 KUBECTL_VERSION=$(curl -fsSL https://dl.k8s.io/release/stable.txt)
 curl -fsSLO "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${ARCH}/kubectl"
 curl -fsSLO "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${ARCH}/kubectl.sha256"
 echo "$(cat kubectl.sha256)  kubectl" | sha256sum --check      # must print: kubectl: OK
 sudo install -m 0755 kubectl /usr/local/bin/kubectl
 rm kubectl kubectl.sha256
+```
 
-# macOS
+**macOS:**
+
+```bash
 brew install kubectl
 ```
 
@@ -261,11 +273,16 @@ The second command prints an empty table: `kubectl` doesn't know any cluster yet
 
 **Install it:**
 
-```bash
-# Linux / WSL2 (Helm's official installer script: downloads, verifies and installs the binary)
-curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-4 | bash
+**Linux / WSL2:**
 
-# macOS
+```bash
+# Helm's official installer script: downloads, verifies and installs the binary
+curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-4 | bash
+```
+
+**macOS:**
+
+```bash
 brew install helm
 ```
 
@@ -287,16 +304,21 @@ helm version --short
 
 **Install it** (Linux, with checksum check):
 
+**Linux / WSL2:**
+
 ```bash
-# Linux / WSL2
+ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')   # amd64 or arm64: picks the right download
 CILIUM_CLI_VERSION=$(curl -fsSL https://raw.githubusercontent.com/cilium/cilium-cli/main/stable.txt)
 curl -fsSLO "https://github.com/cilium/cilium-cli/releases/download/${CILIUM_CLI_VERSION}/cilium-linux-${ARCH}.tar.gz"
 curl -fsSLO "https://github.com/cilium/cilium-cli/releases/download/${CILIUM_CLI_VERSION}/cilium-linux-${ARCH}.tar.gz.sha256sum"
 sha256sum --check cilium-linux-${ARCH}.tar.gz.sha256sum            # must print: ...: OK
 sudo tar xzvfC cilium-linux-${ARCH}.tar.gz /usr/local/bin
 rm cilium-linux-${ARCH}.tar.gz*
+```
 
-# macOS
+**macOS:**
+
+```bash
 brew install cilium-cli
 ```
 
@@ -324,16 +346,21 @@ cilium image (stable): v1.20.5
 
 **Install it** (same pattern as the cilium CLI):
 
+**Linux / WSL2:**
+
 ```bash
-# Linux / WSL2
+ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')   # amd64 or arm64: picks the right download
 HUBBLE_VERSION=$(curl -fsSL https://raw.githubusercontent.com/cilium/hubble/main/stable.txt)
 curl -fsSLO "https://github.com/cilium/hubble/releases/download/${HUBBLE_VERSION}/hubble-linux-${ARCH}.tar.gz"
 curl -fsSLO "https://github.com/cilium/hubble/releases/download/${HUBBLE_VERSION}/hubble-linux-${ARCH}.tar.gz.sha256sum"
 sha256sum --check hubble-linux-${ARCH}.tar.gz.sha256sum
 sudo tar xzvfC hubble-linux-${ARCH}.tar.gz /usr/local/bin
 rm hubble-linux-${ARCH}.tar.gz*
+```
 
-# macOS
+**macOS:**
+
+```bash
 brew install hubble
 ```
 
