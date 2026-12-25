@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Meera's Dosa House: Kubernetes as a story</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff7ed,#12100e);--ink:light-dark(#1c1917,#f5f5f4);--soft:light-dark(#57534e,#c0b8b0);
+--card:light-dark(#ffffff,#1f1b18);--line:light-dark(#e7d8c5,#3b332c);--office:light-dark(#e8efff,#172039);--kitchen:light-dark(#ffedd5,#2a1c10);--hot:#f59e0b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:1060px;margin:0 auto;padding:16px}
+h1{margin:.2em 0;font-size:1.5rem}
+p{margin:.4em 0}
+button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:6px 14px;cursor:pointer}
+button[aria-current=true]{border-color:var(--hot);box-shadow:0 0 0 2px var(--hot) inset}
+button:disabled{opacity:.4;cursor:default}
+nav,.ctl{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:16px;background:var(--card)}
+svg.stage{display:block;width:100%;min-width:680px;height:auto;max-height:62vh}
+text{fill:var(--ink);font-family:system-ui,sans-serif;text-anchor:middle}
+.a{opacity:.55;transition:opacity .35s}
+.a.hl{opacity:1}
+.a .halo{fill:none;stroke:var(--hot);stroke-width:4;opacity:0}
+.a.hl .halo{opacity:1}
+#ticket{transition:opacity .2s}
+.talk{display:flex;gap:14px;align-items:flex-start;background:var(--card);border:2px solid var(--line);border-radius:16px;padding:12px;margin-top:12px}
+.talk svg{flex:none;width:96px;height:96px}
+.talk q{font-size:1.15rem}
+.who{font-weight:700}.who small{font-weight:400;color:var(--soft)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+.card h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--soft);margin:0 0 6px}
+.term b{font-size:1.15rem}
+pre{margin:6px 0 0;white-space:pre-wrap;word-break:break-word;background:var(--kitchen);padding:8px;border-radius:8px}
+details{margin:8px 0}summary{cursor:pointer}
+table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--line);padding:6px;text-align:left;vertical-align:top}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>Meera's Dosa House</h1>
+<p>Kubernetes fundamentals as one story. A food business grows from one stove to a cluster. Every character is a real Kubernetes part.</p>
+<nav id="eps" aria-label="Episodes"></nav>
+<h2 id="eptitle"></h2>
+<div class="scroll"><svg class="stage" id="st" viewBox="0 0 1000 560" role="img" aria-label="The office and two kitchens"></svg></div>
+<div class="talk" aria-live="polite"><svg id="face" viewBox="-48 -48 96 96" aria-hidden="true"></svg>
+  <div><div class="who" id="who"></div><q id="say"></q></div></div>
+<div class="ctl">
+  <button id="prev">Back</button><button id="play">Play</button><button id="next">Next</button>
+  <button id="voice" aria-pressed="false">Read aloud: off</button><span id="count"></span>
+</div>
+<div class="cards">
+  <div class="card term"><h2>In the kitchen</h2><b id="kword"></b><h2 style="margin-top:8px">In Kubernetes</h2><b id="kterm"></b></div>
+  <div class="card"><h2>What really happens</h2><p id="real"></p><div id="cmdbox"><h2>Try it</h2><pre id="cmd"></pre></div></div>
+</div>
+<div class="card" style="margin-top:12px"><h2>Check yourself</h2><div id="quiz"></div></div>
+<details class="card"><summary>All terms so far</summary><div style="overflow-x:auto"><table id="gloss"></table></div></details>
+<details class="card"><summary>Episodes still to come</summary><ul id="coming"></ul></details>
+<p><small>The kitchen is a teaching picture. Where it differs from the cluster: the parts never talk to each other directly. They read and write through the API server. Sources: <a href="https://kubernetes.io/docs/concepts/overview/components/">components</a>, <a href="https://kubernetes.io/docs/concepts/workloads/pods/">Pods</a>, <a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/">Deployments</a>, <a href="https://kubernetes.io/docs/concepts/architecture/nodes/">nodes</a>.</small></p>
+</main>
+<script src="story.js"></script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+let ep = 0, i = 0, playing = false, speaking = false, timer = 0, anim = 0;
+
+// One original cartoon face per character, drawn around 0,0 (about 80 wide).
+function face(c, mood) {
+  const eye = (x) => mood === "dead"
+    ? `<path d="M${x - 5} -5l10 10M${x + 5} -5l-10 10" stroke="#1c1917" stroke-width="2.5"/>`
+    : `<ellipse cx="${x}" cy="0" rx="5.5" ry="7.5" fill="#fff"/><ellipse cx="${x}" cy="1" rx="4" ry="6" fill="#2b1a12"/><circle cx="${x + 1.5}" cy="-2" r="1.8" fill="#fff"/>`;
+  const back = c.style === "long" ? `<path d="M-32 -6Q-38 36 -24 36H24Q38 36 32 -6Z" fill="${c.hair}"/>` : c.style === "bun" ? `<circle cx="0" cy="-33" r="13" fill="${c.hair}"/>` : "";
+  const fringe = c.style === "cap"
+    ? `<path d="M-30 -12Q-28 -40 0 -40T30 -12Z" fill="#f8fafc" stroke="#94a3b8"/><path d="M-30 -12h60" stroke="${c.top}" stroke-width="6"/>`
+    : `<path d="M-31 -2Q-36 -36 0 -35T31 -2Q22 -12 18 -20Q8 -8 -8 -14Q-18 -18 -31 -2Z" fill="${c.hair}"/>`;
+  return `${back}<path d="M-30 46Q-28 26 0 26T30 46Z" fill="${c.top}"/><ellipse cx="0" cy="0" rx="28" ry="30" fill="${c.skin}"/>${eye(-11)}${eye(11)}
+    <path d="M-7 17Q0 ${mood === "dead" ? 12 : 23} 7 17" fill="none" stroke="#5b2a1a" stroke-width="2.5" stroke-linecap="round"/>${fringe}`;
+}
+
+const COLORS = { pending: "#a8a29e", starting: "#f59e0b", ready: "#16a34a", v2: "#16a34a", dead: "#dc2626" };
+function pods(list, left) {
+  return (list || []).map((p, k) => {
+    const [name, state] = p.split(":");
+    const x = left + 20 + k * 135, w = 125;
+    return `<g><rect x="${x}" y="470" width="${w}" height="62" rx="12" fill="var(--card)" stroke="${COLORS[state]}" stroke-width="3" ${state === "pending" ? 'stroke-dasharray="7 5"' : ""}/>
+      <text x="${x + w / 2}" y="496" font-weight="700" font-size="14">${name}</text><text x="${x + w / 2}" y="518" font-size="13">${state === "v2" ? "ready (new)" : state}</text></g>`;
+  }).join("");
+}
+
+function stage(s) {
+  const room = (x, y, w, h, fill, label, sub) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="18" fill="${fill}" stroke="var(--line)"/>
+    <text x="${x + w / 2}" y="${y + 24}" font-weight="700">${label} <tspan font-weight="400" font-size="13">${sub}</tspan></text>`;
+  let out = room(185, 8, 805, 215, "var(--office)", "The office", "(control plane)")
+    + room(10, 280, 485, 270, s.down ? "#7f1d1d55" : "var(--kitchen)", "Kitchen 1", s.down ? "(node 1: NotReady)" : "(worker node 1)")
+    + room(505, 280, 485, 270, "var(--kitchen)", "Kitchen 2", "(worker node 2)");
+  for (const [id, c] of Object.entries(CAST)) {
+    const dead = s.down && (id === "cook1" || id === "stove1");
+    out += `<g class="a${s.hl.includes(id) ? " hl" : ""}" transform="translate(${c.x},${c.y})"><circle class="halo" r="46"/>${face(c, dead ? "dead" : "")}
+      <text y="64" font-size="14" font-weight="700">${c.name}</text><text y="80" font-size="11">${c.k8s.replace(/ \(node \d\)/, "")}</text></g>`;
+  }
+  out += pods(s.k1, 10) + pods(s.k2, 505);
+  out += `<g id="ticket" style="opacity:0"><rect x="-26" y="-16" width="52" height="32" rx="5" fill="#fef08a" stroke="#a16207" stroke-width="2"/><path d="M-16 -6h32M-16 1h32M-16 8h20" stroke="#a16207" stroke-width="2"/></g>`;
+  $("st").innerHTML = out;
+}
+
+function fly(path) {
+  cancelAnimationFrame(anim);
+  const t = $("ticket");
+  if (!path) return;
+  const pts = path.map((id) => [CAST[id].x, CAST[id].y - 55]);
+  const t0 = performance.now(), leg = 800;
+  const tick = (now) => {
+    const f = Math.max(0, Math.min((now - t0) / leg, pts.length - 1));
+    const k = Math.min(Math.floor(f), pts.length - 2), r = f - k;
+    t.style.opacity = 1;
+    t.setAttribute("transform", `translate(${pts[k][0] + (pts[k + 1][0] - pts[k][0]) * r},${pts[k][1] + (pts[k + 1][1] - pts[k][1]) * r})`);
+    if (f < pts.length - 1) anim = requestAnimationFrame(tick);
+  };
+  anim = requestAnimationFrame(tick);
+}
+
+function stop() { playing = false; clearTimeout(timer); speechSynthesis?.cancel(); $("play").textContent = "Play"; }
+
+// Read aloud: move on when the voice finishes. Silent: wait long enough to read the line and the explanation.
+function narrate(s) {
+  clearTimeout(timer); window.speechSynthesis?.cancel();
+  const after = () => { if (playing) timer = setTimeout(forward, 900); };
+  if (speaking && window.speechSynthesis) {
+    const u = new SpeechSynthesisUtterance(`${s.say} ${s.real}`);
+    u.lang = "en-IN"; u.onend = after;
+    speechSynthesis.speak(u);
+  } else if (playing) timer = setTimeout(forward, 2500 + (s.say.length + s.real.length) * 45);
+}
+
+function forward() {
+  if (i < EPISODES[ep].scenes.length - 1) show(i + 1);
+  else stop();
+}
+
+function show(n) {
+  const e = EPISODES[ep];
+  i = Math.max(0, Math.min(e.scenes.length - 1, n));
+  const s = e.scenes[i], c = CAST[s.who];
+  stage(s); fly(s.path);
+  $("face").innerHTML = face(c, s.down && s.who === "cook1" ? "dead" : "");
+  $("who").innerHTML = `${c.name} <small>${c.job} = ${c.k8s}</small>`;
+  $("say").textContent = s.say;
+  $("kword").textContent = s.term[0]; $("kterm").textContent = s.term[1];
+  $("real").textContent = s.real;
+  $("cmdbox").hidden = !s.cmd; $("cmd").textContent = s.cmd || "";
+  $("count").textContent = `Scene ${i + 1} of ${e.scenes.length}`;
+  $("prev").disabled = i === 0; $("next").disabled = i === e.scenes.length - 1;
+  narrate(s);
+}
+
+function load() {
+  stop();
+  ep = Math.max(0, EPISODES.findIndex((e) => e.id === location.hash.slice(1)));
+  const e = EPISODES[ep];
+  $("eptitle").textContent = `${e.title} (${e.short})`;
+  [...$("eps").children].forEach((b, k) => b.setAttribute("aria-current", k === ep));
+  $("quiz").innerHTML = e.quiz.map((q) => `<details><summary>${q.q}</summary><p>${q.a}</p></details>`).join("");
+  $("gloss").innerHTML = "<tr><th>In the kitchen</th><th>In Kubernetes</th></tr>" +
+    EPISODES.slice(0, ep + 1).flatMap((x) => x.scenes).map((s) => `<tr><td>${s.term[0]}</td><td>${s.term[1]}</td></tr>`).join("");
+  show(0);
+}
+
+$("eps").innerHTML = EPISODES.map((e) => `<button data-id="${e.id}">${e.title}</button>`).join("");
+$("eps").onclick = (ev) => { const b = ev.target.closest("button"); if (b) location.hash = b.dataset.id; };
+$("coming").innerHTML = COMING.map(([t, d]) => `<li><b>${t}</b>: ${d}</li>`).join("");
+$("prev").onclick = () => { stop(); show(i - 1); };
+$("next").onclick = () => { stop(); show(i + 1); };
+$("play").onclick = () => {
+  if (playing) return stop();
+  playing = true; $("play").textContent = "Pause";
+  show(i === EPISODES[ep].scenes.length - 1 ? 0 : i);
+};
+$("voice").onclick = () => {
+  speaking = !speaking;
+  $("voice").textContent = `Read aloud: ${speaking ? "on" : "off"}`; $("voice").setAttribute("aria-pressed", speaking);
+  narrate(EPISODES[ep].scenes[i]);
+};
+addEventListener("keydown", (ev) => {
+  if (ev.key === "ArrowRight") $("next").click();
+  if (ev.key === "ArrowLeft") $("prev").click();
+});
+addEventListener("hashchange", load);
+load();
+}
+</script>
+</body>
+</html>
