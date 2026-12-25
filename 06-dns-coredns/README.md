@@ -15,7 +15,7 @@
 
 ---
 
-> 🎬 **See it move first:** [A DNS lookup, step by step](https://vellankikoti.github.io/k8s-networking-zero-to-hero/animations/#dns). Step through the packet's journey and watch its headers change, then come back and prove it here. (Offline: open `docs/animations/index.html` from your clone.)
+> 🎬 **See it move first:** [A DNS lookup, step by step](https://network.learnk8s.in/animations/#dns). Step through the packet's journey and watch its headers change, then come back and prove it here. (Offline: open `docs/animations/index.html` from your clone.)
 
 ## What you will learn
 

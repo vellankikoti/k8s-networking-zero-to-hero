@@ -6,7 +6,7 @@
 
 ---
 
-> 🎬 **See it move first:** [Where a Pod IP comes from](https://vellankikoti.github.io/k8s-networking-zero-to-hero/animations/#pod-ip) · [Why some Pods have the node's IP](https://vellankikoti.github.io/k8s-networking-zero-to-hero/animations/#host-network) · [Why port-forward fails in browser labs](https://vellankikoti.github.io/k8s-networking-zero-to-hero/animations/#port-forward). Step through the packet's journey and watch its headers change, then come back and prove it here. (Offline: open `docs/animations/index.html` from your clone.)
+> 🎬 **See it move first:** [Where a Pod IP comes from](https://network.learnk8s.in/animations/#pod-ip) · [Why some Pods have the node's IP](https://network.learnk8s.in/animations/#host-network) · [Why port-forward fails in browser labs](https://network.learnk8s.in/animations/#port-forward). Step through the packet's journey and watch its headers change, then come back and prove it here. (Offline: open `docs/animations/index.html` from your clone.)
 
 ## What you will learn
 
