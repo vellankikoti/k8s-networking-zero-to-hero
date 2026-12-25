@@ -191,7 +191,7 @@ eth0(2) tcx/egress cil_to_netdev prog_id 2485 link_id 34
 
 ```bash
 CILIUM_WORKER=$(kubectl -n kube-system get pod -l k8s-app=cilium \
-  --field-selector spec.nodeName=k8s-net-hero-worker -o name)
+  --field-selector spec.nodeName=k8s-networking-worker -o name)
 kubectl -n kube-system exec $CILIUM_WORKER -c cilium-agent -- cilium-dbg map list | head -12
 ```
 

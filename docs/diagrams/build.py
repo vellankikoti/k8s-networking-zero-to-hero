@@ -339,7 +339,7 @@ def netns_veth():
 def pod_anatomy():
     d = Diagram("pod-anatomy", 1200, 620, "Anatomy of a Pod's network")
     nodeb = d.node(20, 60, 1160, 540, "", [], "node", title_top=True)
-    d.text(40, 84, "Node k8s-net-hero-worker  (one Linux machine)", size=16, weight=700,
+    d.text(40, 84, "Node k8s-networking-worker  (one Linux machine)", size=16, weight=700,
            color="#1F2937", anchor="start", box=nodeb)
     pod = d.rect(50, 110, 580, 460, "pod")
     d.text(340, 136, "Pod 'web'  —  ONE shared network namespace", size=16, weight=700,
@@ -372,7 +372,7 @@ def pod_anatomy():
 def pod_same_node():
     d = Diagram("pod-to-pod-same-node", 1200, 560, "Pod to Pod on the SAME node")
     nb = d.node(20, 60, 1160, 480, "", [], "node", title_top=True)
-    d.text(40, 84, "Node k8s-net-hero-worker", size=16, weight=700, color="#1F2937",
+    d.text(40, 84, "Node k8s-networking-worker", size=16, weight=700, color="#1F2937",
            anchor="start", box=nb)
     d.node(60, 120, 330, 100, "Pod A  10.244.2.139", ["curl 10.244.2.190"], "pod")
     d.node(810, 120, 330, 100, "Pod B  10.244.2.190", ["nginx :80"], "pod")

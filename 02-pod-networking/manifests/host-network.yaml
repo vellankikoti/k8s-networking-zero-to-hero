@@ -12,7 +12,7 @@ metadata:
 spec:
   hostNetwork: true
   nodeSelector:
-    kubernetes.io/hostname: k8s-net-hero-worker
+    kubernetes.io/hostname: k8s-networking-worker
   containers:
     - name: nginx
       image: nginx:alpine
@@ -28,7 +28,7 @@ metadata:
 spec:
   hostNetwork: true
   nodeSelector:
-    kubernetes.io/hostname: k8s-net-hero-worker
+    kubernetes.io/hostname: k8s-networking-worker
   containers:
     - name: nginx
       image: nginx:alpine

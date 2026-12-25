@@ -405,10 +405,10 @@ docker ps --format 'table {{.Names}}\t{{.Status}}'
 ```
 
 ```text
-NAMES                        STATUS
-k8s-net-hero-control-plane   Up 1 minute
-k8s-net-hero-worker          Up 1 minute
-k8s-net-hero-worker2         Up 1 minute
+NAMES                          STATUS
+k8s-networking-control-plane   Up 1 minute
+k8s-networking-worker          Up 1 minute
+k8s-networking-worker2         Up 1 minute
 ```
 
 **Ask Kubernetes about its nodes:**
@@ -418,10 +418,10 @@ kubectl get nodes -o wide
 ```
 
 ```text
-NAME                         STATUS     ROLES           VERSION   INTERNAL-IP
-k8s-net-hero-control-plane   NotReady   control-plane   v1.37.0   172.18.0.3
-k8s-net-hero-worker          NotReady   <none>          v1.37.0   172.18.0.4
-k8s-net-hero-worker2         NotReady   <none>          v1.37.0   172.18.0.2
+NAME                           STATUS     ROLES           VERSION   INTERNAL-IP
+k8s-networking-control-plane   NotReady   control-plane   v1.37.0   172.18.0.3
+k8s-networking-worker          NotReady   <none>          v1.37.0   172.18.0.4
+k8s-networking-worker2         NotReady   <none>          v1.37.0   172.18.0.2
 ```
 
 ### 🤔 Where did these node IPs come from?
@@ -430,7 +430,7 @@ Kubernetes did **not** choose them. Your nodes are Docker containers, so **Docke
 
 ```bash
 docker network inspect kind -f '{{range .IPAM.Config}}{{.Subnet}}  gateway {{.Gateway}}{{"\n"}}{{end}}'
-for n in $(kind get nodes --name k8s-net-hero); do
+for n in $(kind get nodes --name k8s-networking); do
   echo "$n  $(docker inspect -f '{{.NetworkSettings.Networks.kind.IPAddress}}' $n)"
 done
 ```
@@ -438,9 +438,9 @@ done
 ```text
 172.18.0.0/16  gateway 172.18.0.1
 fc00:f853:ccd:e793::/64  gateway fc00:f853:ccd:e793::1
-k8s-net-hero-control-plane  172.18.0.3
-k8s-net-hero-worker  172.18.0.4
-k8s-net-hero-worker2  172.18.0.2
+k8s-networking-control-plane  172.18.0.3
+k8s-networking-worker  172.18.0.4
+k8s-networking-worker2  172.18.0.2
 ```
 
 - `172.18.0.1` is the gateway (your laptop's side of the Docker network).
@@ -457,10 +457,10 @@ kubectl get nodes -o custom-columns=NODE:.metadata.name,NODE_IP:.status.addresse
 ```
 
 ```text
-NODE                         NODE_IP      POD_SLICE
-k8s-net-hero-control-plane   172.18.0.3   10.244.0.0/24
-k8s-net-hero-worker          172.18.0.4   10.244.1.0/24
-k8s-net-hero-worker2         172.18.0.2   10.244.2.0/24
+NODE                           NODE_IP      POD_SLICE
+k8s-networking-control-plane   172.18.0.3   10.244.0.0/24
+k8s-networking-worker          172.18.0.4   10.244.1.0/24
+k8s-networking-worker2         172.18.0.2   10.244.2.0/24
 ```
 
 🍕 Every pizza shop now owns a block of 256 phone numbers, but no phone lines are installed yet. Installing the lines is the CNI's job (Step 4).
@@ -470,7 +470,7 @@ k8s-net-hero-worker2         172.18.0.2   10.244.2.0/24
 Ask the node itself:
 
 ```bash
-kubectl describe node k8s-net-hero-worker | grep -A2 "Ready"
+kubectl describe node k8s-networking-worker | grep -A2 "Ready"
 ```
 
 You will see a message like **`container runtime network not ready ... no CNI configuration file`**. The kubelet looked in `/etc/cni/net.d/` for road instructions and found nothing. No CNI = no Pod network = the node refuses to run normal Pods.
@@ -488,7 +488,7 @@ But look again: `etcd`, `kube-apiserver`, `kube-scheduler` and `kube-controller-
 Peek inside a node to prove the CNI folder is empty:
 
 ```bash
-docker exec k8s-net-hero-worker ls -la /etc/cni/net.d/
+docker exec k8s-networking-worker ls -la /etc/cni/net.d/
 ```
 
 ---
@@ -573,16 +573,16 @@ kubectl get nodes
 ```
 
 ```text
-NAME                         STATUS   ROLES           AGE   VERSION
-k8s-net-hero-control-plane   Ready    control-plane   5m    v1.37.0
-k8s-net-hero-worker          Ready    <none>          5m    v1.37.0
-k8s-net-hero-worker2         Ready    <none>          5m    v1.37.0
+NAME                           STATUS   ROLES           AGE   VERSION
+k8s-networking-control-plane   Ready    control-plane   5m    v1.37.0
+k8s-networking-worker          Ready    <none>          5m    v1.37.0
+k8s-networking-worker2         Ready    <none>          5m    v1.37.0
 ```
 
 🎉 **Ready!** And the CNI folder now has a file:
 
 ```bash
-docker exec k8s-net-hero-worker ls /etc/cni/net.d/
+docker exec k8s-networking-worker ls /etc/cni/net.d/
 ```
 
 ```text
@@ -604,22 +604,22 @@ kubectl get pods -n kube-system -o wide
 Here's a real run (yours will have different numbers, same pattern):
 
 ```text
-NAME                                                 READY   STATUS    IP             NODE
-cilium-8svjj                                         1/1     Running   172.18.0.2     k8s-net-hero-worker
-cilium-cvjwq                                         1/1     Running   172.18.0.4     k8s-net-hero-control-plane
-cilium-df2ps                                         1/1     Running   172.18.0.3     k8s-net-hero-worker2
-cilium-envoy-8nq97                                   1/1     Running   172.18.0.3     k8s-net-hero-worker2
-cilium-envoy-9bnnm                                   1/1     Running   172.18.0.2     k8s-net-hero-worker
-cilium-envoy-ttzkt                                   1/1     Running   172.18.0.4     k8s-net-hero-control-plane
-cilium-operator-5567b69dbc-blbxd                     1/1     Running   172.18.0.3     k8s-net-hero-worker2
-coredns-559f6c778d-c26rh                             1/1     Running   10.244.0.146   k8s-net-hero-control-plane
-coredns-559f6c778d-wdfq4                             1/1     Running   10.244.0.106   k8s-net-hero-control-plane
-etcd-k8s-net-hero-control-plane                      1/1     Running   172.18.0.4     k8s-net-hero-control-plane
-hubble-relay-6cd684f4dc-hwqf2                        1/1     Running   10.244.1.51    k8s-net-hero-worker
-hubble-ui-7b5f75765b-zhk2z                           2/2     Running   10.244.1.137   k8s-net-hero-worker
-kube-apiserver-k8s-net-hero-control-plane            1/1     Running   172.18.0.4     k8s-net-hero-control-plane
-kube-controller-manager-k8s-net-hero-control-plane   1/1     Running   172.18.0.4     k8s-net-hero-control-plane
-kube-scheduler-k8s-net-hero-control-plane            1/1     Running   172.18.0.4     k8s-net-hero-control-plane
+NAME                                                   READY   STATUS    IP             NODE
+cilium-8svjj                                           1/1     Running   172.18.0.2     k8s-networking-worker
+cilium-cvjwq                                           1/1     Running   172.18.0.4     k8s-networking-control-plane
+cilium-df2ps                                           1/1     Running   172.18.0.3     k8s-networking-worker2
+cilium-envoy-8nq97                                     1/1     Running   172.18.0.3     k8s-networking-worker2
+cilium-envoy-9bnnm                                     1/1     Running   172.18.0.2     k8s-networking-worker
+cilium-envoy-ttzkt                                     1/1     Running   172.18.0.4     k8s-networking-control-plane
+cilium-operator-5567b69dbc-blbxd                       1/1     Running   172.18.0.3     k8s-networking-worker2
+coredns-559f6c778d-c26rh                               1/1     Running   10.244.0.146   k8s-networking-control-plane
+coredns-559f6c778d-wdfq4                               1/1     Running   10.244.0.106   k8s-networking-control-plane
+etcd-k8s-networking-control-plane                      1/1     Running   172.18.0.4     k8s-networking-control-plane
+hubble-relay-6cd684f4dc-hwqf2                          1/1     Running   10.244.1.51    k8s-networking-worker
+hubble-ui-7b5f75765b-zhk2z                             2/2     Running   10.244.1.137   k8s-networking-worker
+kube-apiserver-k8s-networking-control-plane            1/1     Running   172.18.0.4     k8s-networking-control-plane
+kube-controller-manager-k8s-networking-control-plane   1/1     Running   172.18.0.4     k8s-networking-control-plane
+kube-scheduler-k8s-networking-control-plane            1/1     Running   172.18.0.4     k8s-networking-control-plane
 ```
 
 Three questions everyone asks, and almost nobody answers:
@@ -675,14 +675,14 @@ kubectl get pods -n kube-system -o custom-columns=POD:.metadata.name,IP:.status.
 ```
 
 ```text
-POD                                                  IP             HOST_NETWORK
-cilium-8svjj                                         172.18.0.2     true
-cilium-envoy-9bnnm                                   172.18.0.2     true
-cilium-operator-5567b69dbc-blbxd                     172.18.0.3     true
-coredns-559f6c778d-c26rh                             10.244.0.146   <none>
-etcd-k8s-net-hero-control-plane                      172.18.0.4     true
-hubble-relay-6cd684f4dc-hwqf2                        10.244.1.51    <none>
-kube-apiserver-k8s-net-hero-control-plane            172.18.0.4     true
+POD                                           IP             HOST_NETWORK
+cilium-8svjj                                  172.18.0.2     true
+cilium-envoy-9bnnm                            172.18.0.2     true
+cilium-operator-5567b69dbc-blbxd              172.18.0.3     true
+coredns-559f6c778d-c26rh                      10.244.0.146   <none>
+etcd-k8s-networking-control-plane             172.18.0.4     true
+hubble-relay-6cd684f4dc-hwqf2                 10.244.1.51    <none>
+kube-apiserver-k8s-networking-control-plane   172.18.0.4     true
 ...
 ```
 
@@ -692,7 +692,7 @@ Why each of them needs it:
 
 | Pods | Why they can't use a normal Pod IP |
 |---|---|
-| `etcd`, `kube-apiserver`, `kube-scheduler`, `kube-controller-manager` | The cluster's brain. They run **before any CNI exists** (they were `Running` in Step 3!). Cilium needs the API server to start, so the API server can't wait for Cilium. kubeadm starts them as **static Pods** from files on the control-plane node: `docker exec k8s-net-hero-control-plane ls /etc/kubernetes/manifests/` |
+| `etcd`, `kube-apiserver`, `kube-scheduler`, `kube-controller-manager` | The cluster's brain. They run **before any CNI exists** (they were `Running` in Step 3!). Cilium needs the API server to start, so the API server can't wait for Cilium. kubeadm starts them as **static Pods** from files on the control-plane node: `docker exec k8s-networking-control-plane ls /etc/kubernetes/manifests/` |
 | `cilium` (one per node) | It **builds** the Pod network: cables, routes, eBPF. You can't stand on a road while you're still paving it. |
 | `cilium-envoy` (one per node) | It has to catch traffic on the node itself. |
 | `cilium-operator` | Hands out IP ranges and cleans up. It must work even when Pod networking is broken. |
@@ -702,7 +702,7 @@ Why each of them needs it:
 Prove it with network namespaces. Every network namespace has an ID number; same number = same network:
 
 ```bash
-CP=k8s-net-hero-control-plane
+CP=k8s-networking-control-plane
 # crictl talks to the node's container runtime: find a container's process ID (PID)
 pid_of() { docker exec $CP sh -c "crictl inspect -o go-template --template '{{.info.pid}}' \$(crictl ps -q --name $1 | head -1)"; }
 
@@ -726,7 +726,7 @@ On the control-plane node, `etcd`, `kube-apiserver`, `kube-scheduler`, `kube-con
 See who lives in which apartment:
 
 ```bash
-docker exec k8s-net-hero-control-plane ss -tlnp | awk '{print $4, $6}' | sort -u | grep -v "^Local"
+docker exec k8s-networking-control-plane ss -tlnp | awk '{print $4, $6}' | sort -u | grep -v "^Local"
 ```
 
 You'll see lines like these (process names in `users:((...))`):
@@ -752,7 +752,7 @@ It depends on which kind of IP the Pod has.
 
 ```bash
 kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}'; echo
-docker port k8s-net-hero-control-plane
+docker port k8s-networking-control-plane
 ```
 
 ```text
@@ -763,7 +763,7 @@ https://127.0.0.1:41235
 `kubectl` → `127.0.0.1:41235` on your laptop → Docker forwards it → `172.18.0.4:6443` → the API server. (On real clusters there's usually a load balancer in front of the control-plane nodes instead.) Try it without kubectl:
 
 ```bash
-curl -sk https://127.0.0.1:$(docker port k8s-net-hero-control-plane 6443/tcp | cut -d: -f2)/version
+curl -sk https://127.0.0.1:$(docker port k8s-networking-control-plane 6443/tcp | cut -d: -f2)/version
 ```
 
 **B) Other hostNetwork Pods (`172.18.0.x:<port>`).** Anything that can reach the **node's IP** can reach them. On **Linux**, your laptop sits on the `kind` Docker network, so it works directly:

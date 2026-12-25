@@ -46,7 +46,7 @@ So what happens if the head chef walks out for five minutes? **The cooks keep co
 ## Before you start
 
 ```bash
-kubectl config use-context kind-k8s-net-hero
+kubectl config use-context kind-k8s-networking
 cilium status
 kubectl get pod pod-a pod-b pod-c -o wide       # from Module 02; re-apply 02-pod-networking/manifests/pods.yaml if missing
 ```
@@ -55,7 +55,7 @@ The agent we'll talk to most is the one on `worker` (where `pod-a` and `pod-b` l
 
 ```bash
 CILIUM_W=$(kubectl -n kube-system get pod -l k8s-app=cilium \
-  --field-selector spec.nodeName=k8s-net-hero-worker -o jsonpath='{.items[0].metadata.name}')
+  --field-selector spec.nodeName=k8s-networking-worker -o jsonpath='{.items[0].metadata.name}')
 alias cw="kubectl -n kube-system exec $CILIUM_W -c cilium-agent --"
 cw cilium-dbg version
 ```
@@ -80,7 +80,7 @@ kubectl -n kube-system get pods -o wide | grep -E "NAME|cilium|hubble"
 | `hubble-relay`, `hubble-ui` | Deployments | anywhere | **Pod IP** | Collect and show flows (Module 08) |
 
 ```bash
-docker exec k8s-net-hero-worker ls -l /opt/cni/bin/cilium-cni /etc/cni/net.d/
+docker exec k8s-networking-worker ls -l /opt/cni/bin/cilium-cni /etc/cni/net.d/
 ```
 
 > 🧠 Why the agent and Envoy are **hostNetwork** but Hubble isn't: the agent *builds* the Pod network (Module 02 Step 7), Envoy must intercept traffic on the node, Hubble is just an ordinary app that reads data from the agents.
@@ -337,7 +337,7 @@ wait
 Refresh the shortcut (the agent Pod has a new name):
 
 ```bash
-CILIUM_W=$(kubectl -n kube-system get pod -l k8s-app=cilium --field-selector spec.nodeName=k8s-net-hero-worker -o jsonpath='{.items[0].metadata.name}')
+CILIUM_W=$(kubectl -n kube-system get pod -l k8s-app=cilium --field-selector spec.nodeName=k8s-networking-worker -o jsonpath='{.items[0].metadata.name}')
 alias cw="kubectl -n kube-system exec $CILIUM_W -c cilium-agent --"
 ```
 
@@ -350,7 +350,7 @@ Module 03 told you about native routing. Now you'll switch to it. In kind, all n
 **Before:** look at a node's routes and the wire:
 
 ```bash
-docker exec k8s-net-hero-worker ip route | grep 10.244
+docker exec k8s-networking-worker ip route | grep 10.244
 ```
 
 ```text
@@ -382,7 +382,7 @@ cilium config view | grep -E "^(routing-mode|auto-direct-node-routes) "
 **After:**
 
 ```bash
-docker exec k8s-net-hero-worker ip route | grep 10.244
+docker exec k8s-networking-worker ip route | grep 10.244
 ```
 
 ```text
@@ -394,8 +394,8 @@ docker exec k8s-net-hero-worker ip route | grep 10.244
 Remote Pod ranges now point **straight at the other node's IP**. This is the same idea as Calico's BGP routes in Module 13, except here the agents learn the ranges from the Kubernetes API instead of BGP. Capture it:
 
 ```bash
-docker exec k8s-net-hero-worker sh -c 'command -v tcpdump || (apt-get update -qq && apt-get install -y -qq tcpdump)' >/dev/null
-docker exec k8s-net-hero-worker timeout 5 tcpdump -ni eth0 -c 2 icmp &
+docker exec k8s-networking-worker sh -c 'command -v tcpdump || (apt-get update -qq && apt-get install -y -qq tcpdump)' >/dev/null
+docker exec k8s-networking-worker timeout 5 tcpdump -ni eth0 -c 2 icmp &
 sleep 1; kubectl exec pod-a -- ping -c1 $POD_C; wait
 ```
 
@@ -425,7 +425,7 @@ First, prove traffic is **readable** on the wire today. Serve a "secret" from `p
 
 ```bash
 kubectl exec pod-c -- sh -c 'echo "the secret sauce is pineapple" > /usr/share/nginx/html/secret.txt'
-docker exec k8s-net-hero-worker timeout 6 tcpdump -ni eth0 -A "udp port 8472" 2>/dev/null | grep -m1 pineapple &
+docker exec k8s-networking-worker timeout 6 tcpdump -ni eth0 -A "udp port 8472" 2>/dev/null | grep -m1 pineapple &
 sleep 1; kubectl exec pod-a -- curl -s $POD_C/secret.txt; wait
 ```
 
@@ -441,7 +441,7 @@ cilium upgrade --version 1.20.3 --reuse-values \
   --set encryption.enabled=true --set encryption.type=wireguard
 kubectl -n kube-system rollout restart ds/cilium && kubectl -n kube-system rollout status ds/cilium
 cw cilium-dbg encrypt status
-docker exec k8s-net-hero-worker ip -br link show cilium_wg0
+docker exec k8s-networking-worker ip -br link show cilium_wg0
 ```
 
 ```text
@@ -455,9 +455,9 @@ cilium_wg0   UNKNOWN
 Sniff again:
 
 ```bash
-docker exec k8s-net-hero-worker timeout 6 tcpdump -ni eth0 -c 4 "udp port 51871" &
+docker exec k8s-networking-worker timeout 6 tcpdump -ni eth0 -c 4 "udp port 51871" &
 sleep 1; kubectl exec pod-a -- curl -s $POD_C/secret.txt; wait
-docker exec k8s-net-hero-worker timeout 6 tcpdump -ni eth0 -A 2>/dev/null | grep -c pineapple &
+docker exec k8s-networking-worker timeout 6 tcpdump -ni eth0 -A 2>/dev/null | grep -c pineapple &
 sleep 1; kubectl exec pod-a -- curl -s $POD_C/secret.txt; wait
 ```
 
@@ -472,7 +472,7 @@ cilium upgrade --version 1.20.3 --reuse-values --set encryption.enabled=false
 kubectl -n kube-system rollout restart ds/cilium && kubectl -n kube-system rollout status ds/cilium
 ```
 
-> 💡 If `cilium_wg0` never appears, your kernel lacks WireGuard (`docker exec k8s-net-hero-worker modprobe wireguard`). Most Linux kernels ≥ 5.6 and Docker Desktop have it.
+> 💡 If `cilium_wg0` never appears, your kernel lacks WireGuard (`docker exec k8s-networking-worker modprobe wireguard`). Most Linux kernels ≥ 5.6 and Docker Desktop have it.
 
 ---
 
@@ -483,8 +483,8 @@ In Module 00 we set `socketLB.hostNamespaceOnly=true`. From the **node** (host n
 ```bash
 kubectl expose pod pod-b --name pod-b-svc --port 80
 SVC=$(kubectl get svc pod-b-svc -o jsonpath='{.spec.clusterIP}')
-docker exec k8s-net-hero-worker timeout 6 tcpdump -ni any -c 4 "host $SVC or host $POD_B" &
-sleep 1; docker exec k8s-net-hero-worker curl -s -o /dev/null -w "%{http_code}\n" $SVC; wait
+docker exec k8s-networking-worker timeout 6 tcpdump -ni any -c 4 "host $SVC or host $POD_B" &
+sleep 1; docker exec k8s-networking-worker curl -s -o /dev/null -w "%{http_code}\n" $SVC; wait
 ```
 
 ```text
@@ -533,7 +533,7 @@ cw cilium-health status
 
 ```text
 Cluster health:   3/3 reachable
-  k8s-net-hero-worker (localhost):  Host connectivity: ICMP to stack: OK, HTTP to agent: OK  Endpoint connectivity: ...
+  k8s-networking-worker (localhost):  Host connectivity: ICMP to stack: OK, HTTP to agent: OK  Endpoint connectivity: ...
 ```
 
 Every agent constantly probes every other node **and** a health endpoint on it (identity `4`). When "some Pods can't reach some nodes", this table tells you which pairs are broken.

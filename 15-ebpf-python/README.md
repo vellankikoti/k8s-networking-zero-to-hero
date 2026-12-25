@@ -171,7 +171,7 @@ python3 01_who_connects.py 20 &          # (sudo for Option A)
 sleep 3
 SVC=$(kubectl get svc kitchen -o jsonpath='{.spec.clusterIP}')     # the Service from Module 05
 kubectl exec pod-a -- curl -s -o /dev/null $SVC                    # from a Pod
-docker exec k8s-net-hero-worker curl -s -o /dev/null $SVC          # from the node
+docker exec k8s-networking-worker curl -s -o /dev/null $SVC          # from the node
 wait
 ```
 

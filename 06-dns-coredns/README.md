@@ -60,8 +60,8 @@ NAME       TYPE        CLUSTER-IP   EXTERNAL-IP   PORT(S)                  AGE
 kube-dns   ClusterIP   10.96.0.10   <none>        53/UDP,53/TCP,9153/TCP   76m
 
 NAME                       READY   STATUS    RESTARTS   AGE   IP            NODE
-coredns-559f6c778d-lcfpf   1/1     Running   0          76m   10.244.1.72   k8s-net-hero-worker2
-coredns-559f6c778d-wqs4s   1/1     Running   0          76m   10.244.1.92   k8s-net-hero-worker2
+coredns-559f6c778d-lcfpf   1/1     Running   0          76m   10.244.1.72   k8s-networking-worker2
+coredns-559f6c778d-wqs4s   1/1     Running   0          76m   10.244.1.92   k8s-networking-worker2
 ```
 
 DNS in Kubernetes is **just another app**: two CoreDNS Pods behind a normal ClusterIP Service called `kube-dns` (name kept for history). Everything you learned in Module 05 applies to it — that's why DNS kept working while you deleted Pods.
@@ -252,9 +252,9 @@ kubectl get pods -l app=oven -o wide
 
 ```text
 NAME     READY   STATUS    RESTARTS   AGE   IP            NODE
-oven-0   1/1     Running   0          30s   10.244.2.43   k8s-net-hero-worker
-oven-1   1/1     Running   0          20s   10.244.1.59   k8s-net-hero-worker2
-oven-2   1/1     Running   0          10s   10.244.2.76   k8s-net-hero-worker
+oven-0   1/1     Running   0          30s   10.244.2.43   k8s-networking-worker
+oven-1   1/1     Running   0          20s   10.244.1.59   k8s-networking-worker2
+oven-2   1/1     Running   0          10s   10.244.2.76   k8s-networking-worker
 ```
 
 Pods are created **in order** (0, then 1, then 2) and each gets its own DNS record: `<pod>.<service>.<namespace>.svc.cluster.local`.

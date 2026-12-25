@@ -10,7 +10,7 @@
 #                                         (and poke around in another terminal)
 set -euo pipefail
 
-CLUSTER_NAME="k8s-net-hero"
+CLUSTER_NAME="k8s-networking"
 CILIUM_VERSION="${CILIUM_VERSION:-1.20.3}"
 cd "$(dirname "$0")/.."
 

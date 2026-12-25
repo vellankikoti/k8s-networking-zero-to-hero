@@ -239,7 +239,7 @@ You can't ping it. Look for it on any interface — in a Pod or on a node:
 
 ```bash
 kubectl exec pod-a -- ip addr | grep -c $SVC_IP                   # 0
-docker exec k8s-net-hero-worker ip addr | grep -c $SVC_IP         # 0
+docker exec k8s-networking-worker ip addr | grep -c $SVC_IP         # 0
 ```
 
 **No interface anywhere owns `10.96.143.30`.** It is a **virtual IP**: a key in a lookup table. Only `IP + port` combinations defined in the Service (`10.96.143.30:80/TCP`) exist. ICMP (ping) has no port, so nothing answers.
@@ -250,7 +250,7 @@ Ask Cilium on the `worker` node:
 
 ```bash
 CILIUM_WORKER=$(kubectl -n kube-system get pod -l k8s-app=cilium \
-  --field-selector spec.nodeName=k8s-net-hero-worker -o name)
+  --field-selector spec.nodeName=k8s-networking-worker -o name)
 kubectl -n kube-system exec $CILIUM_WORKER -c cilium-agent -- cilium-dbg service list
 ```
 
@@ -286,7 +286,7 @@ hubble observe --from-pod default/pod-a --to-label app=kitchen --last 3
 Classic Kubernetes runs **kube-proxy** on every node, which writes `iptables` rules for every Service and every endpoint. Our cluster has none:
 
 ```bash
-docker exec k8s-net-hero-worker sh -c 'iptables-save | grep -c KUBE-SVC'
+docker exec k8s-networking-worker sh -c 'iptables-save | grep -c KUBE-SVC'
 ```
 
 ```text
@@ -440,7 +440,7 @@ curl -s localhost:31100 | grep -E "Hostname|RemoteAddr"
 Every node works, even the control-plane (no kitchen Pod there!). On Linux you can call the node IPs directly; on macOS/Windows use a container on the `kind` network:
 
 ```bash
-for n in k8s-net-hero-control-plane k8s-net-hero-worker k8s-net-hero-worker2; do
+for n in k8s-networking-control-plane k8s-networking-worker k8s-networking-worker2; do
   IP=$(docker inspect -f '{{.NetworkSettings.Networks.kind.IPAddress}}' $n)
   echo -n "$n ($IP:31100) -> "
   docker run --rm --network kind nicolaka/netshoot curl -s --max-time 3 $IP:31100 | grep Hostname
@@ -472,7 +472,7 @@ kubectl patch svc kitchen-nodeport -p '{"spec":{"externalTrafficPolicy":"Local"}
 Now call each node:
 
 ```bash
-for n in k8s-net-hero-control-plane k8s-net-hero-worker k8s-net-hero-worker2; do
+for n in k8s-networking-control-plane k8s-networking-worker k8s-networking-worker2; do
   IP=$(docker inspect -f '{{.NetworkSettings.Networks.kind.IPAddress}}' $n)
   echo -n "$n -> "
   docker run --rm --network kind nicolaka/netshoot curl -s --max-time 3 $IP:31100 | grep RemoteAddr || echo "NO ANSWER"
@@ -480,9 +480,9 @@ done
 ```
 
 ```text
-k8s-net-hero-control-plane -> NO ANSWER
-k8s-net-hero-worker -> RemoteAddr: 172.18.0.5:41710
-k8s-net-hero-worker2 -> RemoteAddr: 172.18.0.5:42586
+k8s-networking-control-plane -> NO ANSWER
+k8s-networking-worker -> RemoteAddr: 172.18.0.5:41710
+k8s-networking-worker2 -> RemoteAddr: 172.18.0.5:42586
 ```
 
 - Nodes **with** a kitchen Pod: the **real client IP** is preserved and there's no extra hop. 🎉

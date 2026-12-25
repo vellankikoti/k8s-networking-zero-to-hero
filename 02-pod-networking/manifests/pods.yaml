@@ -11,7 +11,7 @@ metadata:
     app: pod-a
 spec:
   nodeSelector:
-    kubernetes.io/hostname: k8s-net-hero-worker
+    kubernetes.io/hostname: k8s-networking-worker
   containers:
     - name: netshoot
       image: nicolaka/netshoot
@@ -25,7 +25,7 @@ metadata:
     app: pod-b
 spec:
   nodeSelector:
-    kubernetes.io/hostname: k8s-net-hero-worker
+    kubernetes.io/hostname: k8s-networking-worker
   containers:
     - name: nginx
       image: nginx:alpine
@@ -40,7 +40,7 @@ metadata:
     app: pod-c
 spec:
   nodeSelector:
-    kubernetes.io/hostname: k8s-net-hero-worker2
+    kubernetes.io/hostname: k8s-networking-worker2
   containers:
     - name: nginx
       image: nginx:alpine
