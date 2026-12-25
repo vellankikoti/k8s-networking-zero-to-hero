@@ -10,7 +10,10 @@ Controls: **▶** plays, **⏮ ⏭** or the arrow keys step, the timeline jumps,
 
 | Lesson | Follows |
 |---|---|
-| [`request-journey`](lessons/request-journey.js) | `curl http://kitchen` from pod-a: DNS, the Service IP, the veth cable, Cilium's checks, the VXLAN tunnel, delivery and the reply |
+| 1. [`request-journey`](lessons/request-journey.js) | `curl http://kitchen` from pod-a: DNS, the Service IP, the veth cable, Cilium's checks, the VXLAN tunnel, delivery and the reply |
+| 2. [`nodeport`](lessons/nodeport.js) | `curl localhost:31100` from your laptop: kind's port mapping, the NodePort on every node, SNAT, the tunnel stamped "world", and `externalTrafficPolicy: Local` |
+| 3. [`network-policy`](lessons/network-policy.js) | Default deny (dropped on the kitchen's node, silent timeout), an allow rule by label, and a Cilium L7 rule where Envoy answers 403 |
+| 4. [`ingress`](lessons/ingress.js) | `curl localhost:31211/menu/` through Emissary: NodePort to Envoy, a Mapping, a brand-new connection, what the app sees, and a 404 |
 
 ## Add a lesson
 

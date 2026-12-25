@@ -68,6 +68,8 @@ How Cilium enforces it: every Pod gets a **security identity** (a number derived
 
 ## 🎙️ Watch it live
 
+> 🧭 **See it as an animation:** [Network Explorer, Lesson 3: locked doors](https://network.learnk8s.in/explorer/?lesson=network-policy) follows a real request through this module's idea, hop by hop.
+
 Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
 
 This is the module where the console shines. Every packet a policy stops is a red line, with the reason:

@@ -47,6 +47,8 @@ Smart pizza chains don't give customers each cook's personal number. They publis
 
 ## 🎙️ Watch it live
 
+> 🧭 **See it as an animation:** [Network Explorer, Lesson 2: NodePort](https://network.learnk8s.in/explorer/?lesson=nodeport) follows a real request through this module's idea, hop by hop.
+
 > 🧭 **See this module as an animation first:** the [Network Explorer](https://network.learnk8s.in/explorer/) follows one request through the cluster (step 4, the Service IP that doesn't exist).
 
 Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
