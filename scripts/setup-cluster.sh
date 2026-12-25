@@ -12,7 +12,9 @@ set -euo pipefail
 
 CLUSTER_NAME="k8s-networking"
 CILIUM_VERSION="${CILIUM_VERSION:-1.20.3}"
-cd "$(dirname "$0")/.."
+SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"   # absolute path, so the re-run below works from any folder
+USER="${USER:-$(id -un)}"                                 # some shells (containers, sudo, cron) don't set USER
+cd "$(dirname "$SELF")/.."
 
 # Pre-flight check for required CLIs
 MISSING=()
@@ -38,7 +40,7 @@ if ! docker info >/dev/null 2>&1; then
     fi
     if ! docker info >/dev/null 2>&1 && [ "${DOCKER_REEXEC:-0}" != "1" ]; then
       echo "🔄 Picking up your new 'docker' group membership (re-running in a fresh session)..."
-      exec sudo -u "$USER" DOCKER_REEXEC=1 "$0" "$@"
+      exec sudo -u "$USER" env DOCKER_REEXEC=1 "$SELF" "$@"
     fi
   fi
 fi
@@ -47,6 +49,13 @@ if ! docker info >/dev/null 2>&1; then
   exit 1
 fi
 
+
+# Already built? kind refuses to create a second cluster with the same name.
+if kind get clusters 2>/dev/null | grep -qx "${CLUSTER_NAME}"; then
+  echo "ℹ️  A cluster named '${CLUSTER_NAME}' already exists, so there's nothing to build."
+  echo "   Keep using it, or start over with:  ./scripts/cleanup-all.sh && ./scripts/setup-cluster.sh"
+  exit 0
+fi
 
 GUIDED="${GUIDED:-0}"
 step() { echo ""; echo "━━━━ $1 ━━━━"; }
@@ -91,6 +100,15 @@ cilium install --version "${CILIUM_VERSION}" \
   --set hubble.ui.enabled=true \
   --set hubble.metrics.enableOpenMetrics=true \
   --set hubble.metrics.enabled="{dns,drop,tcp,flow,port-distribution,icmp,httpV2:exemplars=true;labelsContext=source_ip\,source_namespace\,source_workload\,destination_ip\,destination_namespace\,destination_workload\,traffic_direction}"
+
+# Hosts with IPv6 switched off: hubble-ui's web server also listens on [::] and would
+# crash-loop ("Address family not supported"). Make it listen on IPv4 only.
+if ! docker exec "${CLUSTER_NAME}-control-plane" test -e /proc/net/if_inet6; then
+  why "This machine has IPv6 switched off: telling hubble-ui to listen on IPv4 only."
+  until kubectl -n kube-system get cm hubble-ui-nginx >/dev/null 2>&1; do sleep 2; done
+  kubectl -n kube-system get cm hubble-ui-nginx -o yaml | sed '/listen *\[::\]:8081;/d' | kubectl replace -f - >/dev/null
+  kubectl -n kube-system rollout restart deploy/hubble-ui >/dev/null || true
+fi
 
 echo "   ⏳ Waiting for Cilium + Hubble to become healthy (1–3 min)..."
 cilium status --wait

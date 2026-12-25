@@ -1,0 +1,42 @@
+# Runs Module 00 end to end on a fresh Ubuntu machine, exactly as a learner
+# would: every Linux command block of 00-setup/README.md in a fresh shell, then
+# the speed-run script. Catches breakage from new tool releases, moved download
+# URLs and README edits before learners hit them.
+name: module-00-e2e
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "00-setup/**"
+      - "scripts/**"
+      - "05-services/manifests/lb-ip-pool.yaml.tpl"
+      - "05-services/manifests/l2-announcement.yaml"
+      - ".github/workflows/module-00-e2e.yml"
+  pull_request:
+    paths:
+      - "00-setup/**"
+      - "scripts/**"
+      - ".github/workflows/module-00-e2e.yml"
+  schedule:
+    - cron: "17 4 * * 1"   # every Monday: new kubectl/cilium/helm releases land without any commit here
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run every Module 00 command block, then the speed run
+        run: ./scripts/test-module-00.sh
+      - name: On failure, show the cluster state
+        if: failure()
+        run: |
+          kubectl get nodes -o wide || true
+          kubectl get pods -A -o wide || true
+          kubectl -n kube-system get events --sort-by=.lastTimestamp | tail -40 || true
+          cilium status || true
