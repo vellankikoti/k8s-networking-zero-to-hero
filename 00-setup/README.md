@@ -1,5 +1,7 @@
 # Module 00 — Build Your Lab: a 3-Node Cluster on Your Laptop
 
+[![Module 00 tested end to end](https://github.com/vellankikoti/k8s-networking-zero-to-hero/actions/workflows/module-00-e2e.yml/badge.svg)](https://github.com/vellankikoti/k8s-networking-zero-to-hero/actions/workflows/module-00-e2e.yml) Every Linux command on this page is run automatically, in order, on a fresh Ubuntu machine every week and on every change.
+
 > **Goal:** by the end of this module you have a real, multi-node Kubernetes cluster running on your laptop, with **Cilium** as the network plugin (CNI), **no kube-proxy**, and **Hubble** ready to show you every packet. You will build it **by hand, one step at a time**, and understand what each step does.
 
 ![What kind builds on your laptop](../docs/images/kind-cluster.svg)
@@ -105,9 +107,19 @@ Every Linux install block below starts by saving that answer in a variable, `ARC
 
 | OS | How |
 |---|---|
-| Linux | `curl -fsSL https://get.docker.com \| sudo sh` (Docker's official install script), then `sudo systemctl enable --now docker` |
+| Linux | Docker's official install script: see the block right below this table |
 | macOS | Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or OrbStack / Colima). In Settings → Resources give it **8 GB RAM or more** |
 | Windows | Docker Desktop with WSL2 integration (see above) |
+
+**Linux:** (does nothing if Docker is already installed)
+
+```bash
+if ! command -v docker >/dev/null; then
+  curl -fsSL https://get.docker.com | sudo sh     # Docker's official install script
+  sudo systemctl enable --now docker             # start it now and at every boot
+fi
+docker --version
+```
 
 **Linux only: can you use Docker without `sudo`?** Check first: on many lab VMs and cloud images this is already set up, and then there's nothing to do.
 
@@ -136,14 +148,14 @@ srw-rw---- 1 root docker 0 Dec 11 10:00 /var/run/docker.sock
 1. **Add yourself to the group:**
 
    ```bash
-   sudo usermod -aG docker $USER
+   sudo usermod -aG docker $(whoami)
    id -nG                     # 🤔 "docker" is NOT in the list yet!
    ```
 
 2. **Start a fresh login session so it takes effect.** Linux gives a process its groups **when you log in**, and your current shell was started before the change. `usermod` updated the user database, not your running shell. Pick one:
 
    ```bash
-   exec sudo -iu $USER        # replaces this shell with a fresh login (you just used sudo, so this works)
+   exec sudo -iu $(whoami)    # replaces this shell with a fresh login (you just used sudo, so this works)
    cd ~/k8s-networking-zero-to-hero    # a fresh login starts in your home folder: go back to the course
    ```
 
@@ -154,7 +166,7 @@ srw-rw---- 1 root docker 0 Dec 11 10:00 /var/run/docker.sock
    docker ps                  # and this works without sudo
    ```
 
-> 💡 You may have read about `newgrp docker` elsewhere. It does the same thing, but it lives in the `login` package, which isn't installed on many minimal images (you get `newgrp: command not found`). `exec sudo -iu $USER` (or logging out and in) works on any machine where you have `sudo`.
+> 💡 You may have read about `newgrp docker` elsewhere. It does the same thing, but it lives in the `login` package, which isn't installed on many minimal images (you get `newgrp: command not found`). `exec sudo -iu $(whoami)` (or logging out and in) works on any machine where you have `sudo`.
 
 > ⚠️ Being in the `docker` group is effectively **root access** (you can start a container that mounts `/`). Fine on your own lab machine, never something to hand out casually on shared servers.
 
@@ -165,7 +177,7 @@ docker version --format 'client {{.Client.Version}} / server {{.Server.Version}}
 docker run --rm hello-world | head -3
 ```
 
-If you see `Cannot connect to the Docker daemon`, the server part isn't running (start Docker Desktop, or `sudo systemctl start docker`). If you see `permission denied ... docker.sock`, your current shell doesn't have the `docker` group yet: redo step 2 above (`exec sudo -iu $USER`, or log out and in).
+If you see `Cannot connect to the Docker daemon`, the server part isn't running (start Docker Desktop, or `sudo systemctl start docker`). If you see `permission denied ... docker.sock`, your current shell doesn't have the `docker` group yet: redo step 2 above (`exec sudo -iu $(whoami)`, or log out and in).
 
 **🧪 Feel it: containers share your kernel.** Ask a container which kernel it runs on, then ask your machine:
 
@@ -500,7 +512,7 @@ Ask the node itself:
 kubectl describe node k8s-networking-worker | grep -A2 "Ready"
 ```
 
-You will see a message like **`container runtime network not ready ... no CNI configuration file`**. The kubelet looked in `/etc/cni/net.d/` for road instructions and found nothing. No CNI = no Pod network = the node refuses to run normal Pods.
+You will see **`container runtime network not ready`** followed by **`cni plugin not initialized`** (older versions say **`no CNI configuration file`**). Same meaning: the kubelet looked in `/etc/cni/net.d/` for road instructions and found nothing. No CNI = no Pod network = the node refuses to run normal Pods.
 
 Look at CoreDNS (the cluster's phone book). It is stuck too:
 
@@ -556,6 +568,8 @@ Wait for Cilium to become healthy:
 ```bash
 cilium status --wait
 ```
+
+> Waiting more than ~5 minutes, with `hubble-ui ... not ready`? Check `kubectl -n kube-system logs deploy/hubble-ui -c frontend`. If it says `Address family not supported by protocol`, your machine has IPv6 switched off: see the fix in [Troubleshooting setup](#troubleshooting-setup).
 
 ```text
     /¯¯\
@@ -671,21 +685,41 @@ Now let's prove each part.
 
 ### 1. Normal Pods get an IP from their node's slice
 
-Put the slices from Step 3 next to the Pod IPs:
+Put each Pod next to the slice of the node it runs on. This loop does the matching for you:
 
 ```bash
-kubectl get nodes -o custom-columns=NODE:.metadata.name,POD_SLICE:.spec.podCIDR
-kubectl get pods -n kube-system -o wide | grep -E "coredns|hubble"
+for p in $(kubectl get pods -n kube-system -o name | grep -E "coredns|hubble"); do
+  NODE=$(kubectl get -n kube-system $p -o jsonpath='{.spec.nodeName}')
+  IP=$(kubectl get -n kube-system $p -o jsonpath='{.status.podIP}')
+  SLICE=$(kubectl get node $NODE -o jsonpath='{.spec.podCIDR}')
+  printf "%-32s %-14s on %-30s slice %s\n" "${p#pod/}" "$IP" "$NODE" "$SLICE"
+done
 ```
 
-| Pod | IP | Node | That node's slice | Match? |
-|---|---|---|---|---|
-| coredns-…c26rh | 10.244.**0**.146 | control-plane | 10.244.**0**.0/24 | ✅ |
-| coredns-…wdfq4 | 10.244.**0**.106 | control-plane | 10.244.**0**.0/24 | ✅ |
-| hubble-relay | 10.244.**1**.51 | worker | 10.244.**1**.0/24 | ✅ |
-| hubble-ui | 10.244.**1**.137 | worker | 10.244.**1**.0/24 | ✅ |
+Two real runs of this exact command, on two different days:
 
-The **third number tells you the node**; the last number is just a free address Cilium picked. Cilium keeps a record of every Pod IP it handed out:
+```text
+coredns-559f6c778d-blrw5         10.244.1.74    on k8s-networking-worker2         slice 10.244.1.0/24
+coredns-559f6c778d-kktvj         10.244.1.227   on k8s-networking-worker2         slice 10.244.1.0/24
+hubble-relay-6cd684f4dc-52b7q    10.244.1.87    on k8s-networking-worker2         slice 10.244.1.0/24
+hubble-ui-7b5f75765b-2glkd       10.244.1.237   on k8s-networking-worker2         slice 10.244.1.0/24
+```
+
+```text
+coredns-559f6c778d-p7jqn         10.244.0.144   on k8s-networking-control-plane   slice 10.244.0.0/24
+coredns-559f6c778d-s4ddf         10.244.0.38    on k8s-networking-control-plane   slice 10.244.0.0/24
+hubble-relay-6cd684f4dc-526bk    10.244.1.40    on k8s-networking-worker          slice 10.244.1.0/24
+hubble-ui-6f98566685-jszxt       10.244.1.69    on k8s-networking-worker          slice 10.244.1.0/24
+```
+
+Yours will look different again, and that's the point. Two things change from cluster to cluster:
+
+- **Which node a Pod lands on.** The **scheduler** picks, at the moment the Pod is created, a node with room for it. CoreDNS is even allowed on the control-plane (it tolerates the control-plane taint), so it can end up on any of the three nodes. Nothing in this course depends on where it lands.
+- **Which slice a node gets.** The controller manager hands out `/24` slices in the order the nodes join. The control-plane joins first, so it always gets `10.244.0.0/24`; the two workers join at the same moment, so whether `worker` gets `.1` or `.2` is a coin toss.
+
+What **never** changes: the Pod's IP is inside the slice of the node it runs on. Check every line of your output: the IP starts with the same three numbers as the slice.
+
+So in any one cluster, the **third number tells you the node** (in *your* cluster: look up which slice each node got); the last number is just a free address Cilium picked. Cilium keeps a record of every Pod IP it handed out:
 
 ```bash
 kubectl get ciliumendpoints -n kube-system
@@ -726,22 +760,40 @@ Why each of them needs it:
 
 > 🍕 The shop's own staff (manager, phone engineer) live **inside the shop building** and use the shop's street address. Customers (normal Pods) each get their own phone number.
 
-Prove it with network namespaces. Every network namespace has an ID number; same number = same network:
+Prove it with network namespaces. Every network namespace has an ID number; same number = same network.
+
+First the API server, on the control-plane node:
 
 ```bash
 CP=k8s-networking-control-plane
-# crictl talks to the node's container runtime: find a container's process ID (PID)
-pid_of() { docker exec $CP sh -c "crictl inspect -o go-template --template '{{.info.pid}}' \$(crictl ps -q --name $1 | head -1)"; }
-
-docker exec $CP readlink /proc/1/ns/net                              # the node itself
-docker exec $CP readlink /proc/$(pid_of kube-apiserver)/ns/net        # the API server
-docker exec $CP readlink /proc/$(pid_of coredns)/ns/net               # CoreDNS
+docker exec $CP readlink /proc/1/ns/net                                      # the control-plane node
+docker exec $CP sh -c 'readlink /proc/$(pgrep -x kube-apiserver)/ns/net'    # the API server
 ```
 
 ```text
-net:[4026532298]      ← node
-net:[4026532298]      ← kube-apiserver: SAME → it lives in the node's network
-net:[4026532511]      ← coredns: DIFFERENT → its own private network with its own IP
+net:[4026532317]      ← node
+net:[4026532317]      ← kube-apiserver: SAME → it lives in the node's network
+```
+
+Now a normal Pod next to a hostNetwork one. The scheduler decides where CoreDNS runs, so it can be on **any** node: the block finds it first.
+
+```bash
+# CoreDNS can land on ANY node. Find out which one, and look there.
+NODE=$(kubectl -n kube-system get pod -l k8s-app=kube-dns -o jsonpath='{.items[0].spec.nodeName}')
+echo "CoreDNS runs on: $NODE"
+# crictl talks to the node's container runtime: find a container's process ID (PID)
+pid_of() { docker exec $NODE crictl inspect -o go-template --template '{{.info.pid}}' $(docker exec $NODE crictl ps -q --name $1 | head -1); }
+
+docker exec $NODE readlink /proc/1/ns/net                        # the node itself
+docker exec $NODE readlink /proc/$(pid_of cilium-agent)/ns/net   # the Cilium agent (hostNetwork, like kube-apiserver)
+docker exec $NODE readlink /proc/$(pid_of coredns)/ns/net        # CoreDNS (a normal Pod)
+```
+
+```text
+CoreDNS runs on: k8s-networking-worker2
+net:[4026532309]      ← node
+net:[4026532309]      ← cilium-agent: SAME → hostNetwork, it lives in the node's network
+net:[4026532619]      ← coredns: DIFFERENT → its own private network with its own IP
 ```
 
 > 💡 **Rule of thumb for any cluster:** a Pod whose IP equals its node's IP is `hostNetwork: true`. Every other Pod IP came from the CNI, out of that node's slice. [Module 02, Step 7](../02-pod-networking/README.md) has you create your own hostNetwork Pod and break it.
@@ -767,7 +819,7 @@ You'll see lines like these (process names in `users:((...))`):
 | `10259` | kube-scheduler | its health/metrics endpoint |
 | `4240` | cilium-agent | node-to-node health checks |
 | `4244` | cilium-agent | Hubble server (Hubble Relay collects flows from here) |
-| `9962`, `9963`, `9964` | cilium-agent, cilium-operator, cilium-envoy | Prometheus metrics (Module 08) |
+| `9962`, `9963`, `9964` | cilium-agent, cilium-operator, cilium-envoy | Prometheus metrics (Module 08). `9963` only shows up on the one node where `cilium-operator` runs |
 
 > ⚠️ Two hostNetwork Pods **can never use the same port on the same node**. That's why there is exactly one `cilium` Pod per node, and why you should use `hostNetwork` only for infrastructure.
 
@@ -775,7 +827,7 @@ You'll see lines like these (process names in `users:((...))`):
 
 It depends on which kind of IP the Pod has.
 
-**A) The API server (`172.18.0.4:6443`, hostNetwork).** You already do this every time you run `kubectl`. kind published that port on your laptop:
+**A) The API server (`<control-plane IP>:6443`, e.g. `172.18.0.4:6443`, hostNetwork).** You already do this every time you run `kubectl`. kind published that port on your laptop:
 
 ```bash
 kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}'; echo
@@ -787,7 +839,7 @@ https://127.0.0.1:41235
 6443/tcp -> 127.0.0.1:41235
 ```
 
-`kubectl` → `127.0.0.1:41235` on your laptop → Docker forwards it → `172.18.0.4:6443` → the API server. (On real clusters there's usually a load balancer in front of the control-plane nodes instead.) Try it without kubectl:
+`kubectl` → `127.0.0.1:41235` on your laptop → Docker forwards it → `<control-plane IP>:6443` → the API server. (Your port number after `127.0.0.1:` is random too.) (On real clusters there's usually a load balancer in front of the control-plane nodes instead.) Try it without kubectl:
 
 ```bash
 curl -sk https://127.0.0.1:$(docker port k8s-networking-control-plane 6443/tcp | cut -d: -f2)/version
@@ -796,13 +848,16 @@ curl -sk https://127.0.0.1:$(docker port k8s-networking-control-plane 6443/tcp |
 **B) Other hostNetwork Pods (`172.18.0.x:<port>`).** Anything that can reach the **node's IP** can reach them. On **Linux**, your laptop sits on the `kind` Docker network, so it works directly:
 
 ```bash
-curl -sk https://172.18.0.4:6443/version      # use YOUR control-plane IP
+CP_IP=$(docker inspect -f '{{.NetworkSettings.Networks.kind.IPAddress}}' k8s-networking-control-plane)
+echo "control-plane IP: $CP_IP"
+curl -sk https://$CP_IP:6443/version
 ```
 
 On **macOS/Windows** the `172.18.x` network lives inside Docker's VM; go through a container on that network instead:
 
 ```bash
-docker run --rm --network kind nicolaka/netshoot curl -sk https://172.18.0.4:6443/version
+CP_IP=$(docker inspect -f '{{.NetworkSettings.Networks.kind.IPAddress}}' k8s-networking-control-plane)
+docker run --rm --network kind nicolaka/netshoot curl -sk https://$CP_IP:6443/version
 ```
 
 > ⚠️ This is why, in production, node firewalls/security groups matter so much: hostNetwork Pods are reachable on the node's real IP.
@@ -850,6 +905,8 @@ LISTEN 0  4096       [::1]:12000      [::]:*   users:(("kubectl",pid=4321,fd=9))
 
 `200` = the UI is fine. `127.0.0.1:12000` = it's only listening on loopback.
 
+> `ss: command not found`? It's part of `iproute2`: `sudo apt-get install -y iproute2` (Debian/Ubuntu), or use `sudo netstat -tlnp | grep 12000`.
+
 **2. Listen on every interface instead.** Stop it and start it again with `--address 0.0.0.0`:
 
 ```bash
@@ -891,7 +948,10 @@ Even inside the cluster, nobody uses CoreDNS's Pod IP. Pods use its **Service** 
 
 ```bash
 kubectl -n kube-system get svc kube-dns
-kubectl run dnscheck --rm -it --restart=Never --image=busybox:1.36 -- cat /etc/resolv.conf
+kubectl run dnscheck --restart=Never --image=busybox:1.36 -- cat /etc/resolv.conf
+kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/dnscheck --timeout=120s
+kubectl logs dnscheck          # what the Pod printed: its own /etc/resolv.conf
+kubectl delete pod dnscheck
 ```
 
 ```text
@@ -997,21 +1057,47 @@ The script performs exactly **Steps 3, 4 and 5** of this README and prints the s
 
 | Symptom | Fix |
 |---|---|
-| `kind create cluster` fails with **`kubelet is configured to not run on a host using cgroup v1`** | Your Linux host still uses cgroup v1. Best fix: enable cgroup v2. Quick fix: add this to `kind-config.yaml` and retry:<br>`kubeadmConfigPatches:`<br>`  - \|`<br>`    kind: KubeletConfiguration`<br>`    failCgroupV1: false` |
+| `kind create cluster` fails with **`kubelet is configured to not run on a host using cgroup v1`** | Your Linux host still uses cgroup v1. Best fix: enable cgroup v2. Quick fix: see [cgroup v1](#fix-kind-on-a-cgroup-v1-host) below. |
+| `curl: (22) The requested URL returned error: 404` while installing a tool | A variable like `ARCH` or `KUBECTL_VERSION` was empty, so the URL was incomplete. Copy the **whole** block, starting from its first line (each block sets its own variables), and paste it again. |
+| `kind create cluster` says **`node(s) already exist for a cluster with the name "k8s-networking"`** | You already have this lab. Keep using it, or start over: `kind delete cluster --name k8s-networking` (or `./scripts/cleanup-all.sh`), then create it again. |
+| `hubble-ui` Pod in `CrashLoopBackOff`; its log says **`socket() [::]:8081 failed (97: Address family not supported by protocol)`** | Your host has IPv6 switched off, and the UI's web server also listens on IPv6. See [hubble-ui and IPv6](#fix-hubble-ui-on-a-host-without-ipv6) below. (`./scripts/setup-cluster.sh` does this for you automatically.) |
+| `ss: command not found` | `sudo apt-get install -y iproute2` (Debian/Ubuntu). |
 | `too many open files` / Pods crash on Linux | `sudo sysctl fs.inotify.max_user_watches=524288 fs.inotify.max_user_instances=512` |
 | `cilium status` shows `ImagePullBackOff` | Your network can't reach `quay.io`. Check proxy/firewall. |
 | Ports 31100/31211/31443 already in use | Change `hostPort` in `kind-config.yaml` (and in the commands later). |
 | Docker Desktop is slow / Pods `Pending` | Give Docker more RAM (Settings → Resources): 8 GB+. |
+
+### Fix: hubble-ui on a host without IPv6
+
+The UI's web server is told to listen on both IPv4 and IPv6. Remove the IPv6 line from its config, then restart it:
+
+```bash
+kubectl -n kube-system get cm hubble-ui-nginx -o yaml | sed '/listen *\[::\]:8081;/d' | kubectl replace -f -
+kubectl -n kube-system rollout restart deploy/hubble-ui
+kubectl -n kube-system rollout status deploy/hubble-ui
+```
+
+### Fix: kind on a cgroup v1 host
+
+Add this at the end of `00-setup/kind-config.yaml`, then run `kind create cluster --config 00-setup/kind-config.yaml` again:
+
+```yaml
+kubeadmConfigPatches:
+  - |
+    kind: KubeletConfiguration
+    failCgroupV1: false
+```
 
 ### macOS / Windows notes
 
 On macOS and Windows, Docker runs inside a small VM, so the `172.18.x.x` addresses are **not** reachable from your laptop's terminal. Two easy workarounds used throughout the course:
 
 1. **Port mappings:** `curl localhost:31100` (NodePort) and `curl localhost:31211` (Emissary) always work.
-2. **A throwaway container on the `kind` network** can reach every node IP and LoadBalancer IP:
+2. **A throwaway container on the `kind` network** can reach every node IP (and, from Module 05 on, every LoadBalancer IP):
 
    ```bash
-   docker run --rm --network kind nicolaka/netshoot curl -s http://172.18.255.200
+   CP_IP=$(docker inspect -f '{{.NetworkSettings.Networks.kind.IPAddress}}' k8s-networking-control-plane)
+   docker run --rm --network kind nicolaka/netshoot curl -sk https://$CP_IP:6443/version
    ```
 
 ---

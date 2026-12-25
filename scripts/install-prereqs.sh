@@ -4,6 +4,7 @@
 # first time, do Step 1 by hand instead: you'll know what's on your machine.
 set -euo pipefail
 
+USER="${USER:-$(id -un)}"   # some shells (containers, sudo, cron) don't set USER
 OS=$(uname -s)
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
 
@@ -41,7 +42,7 @@ else
   echo "✅ docker already installed ($(docker --version))"
 fi
 
-if ! groups "$USER" | grep -q '\bdocker\b'; then
+if ! id -nG "$USER" | grep -qw docker; then
   echo "👤 Adding ${USER} to the docker group..."
   sudo usermod -aG docker "$USER"
   ADDED_DOCKER_GROUP=true
@@ -115,7 +116,7 @@ if [ "${ADDED_DOCKER_GROUP}" = true ]; then
   echo "   membership to NEW login sessions, so THIS terminal can't use docker yet."
   echo "   ./scripts/setup-cluster.sh handles that for you automatically."
   echo "   To use docker/kind by hand, start a fresh login session first:"
-  echo "     exec sudo -iu \$USER     (then cd back to this folder)   or log out and back in."
+  echo "     exec sudo -iu \$(whoami)     (then cd back to this folder)   or log out and back in."
 fi
 echo ""
 echo "👉 Next: you have two ways to build the cluster (same result, pick one):"

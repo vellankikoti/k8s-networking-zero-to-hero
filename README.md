@@ -193,6 +193,8 @@ mkdocs serve      # then open http://127.0.0.1:8000
 
 ## 🤝 Contributing
 
+Changed Module 00 or a script in `scripts/`? Run `./scripts/test-module-00.sh` on a throwaway Linux VM: it pastes every command block of Module 00 into a fresh shell, in order, then tries the speed run. The same test runs on GitHub every week and on every pull request that touches setup ([![Module 00 tested end to end](https://github.com/vellankikoti/k8s-networking-zero-to-hero/actions/workflows/module-00-e2e.yml/badge.svg)](https://github.com/vellankikoti/k8s-networking-zero-to-hero/actions/workflows/module-00-e2e.yml)).
+
 Found a typo, an outdated version, or an output that looks different on your machine? Open an issue or a pull request. Improvements to explanations and new "💥 break it" scenarios are very welcome.
 
 Happy packet hunting! 🕵️‍♀️📦
