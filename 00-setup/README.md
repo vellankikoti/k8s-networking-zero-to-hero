@@ -117,7 +117,7 @@ Every Linux install block below starts by saving that answer in a variable, `ARC
 
 ```bash
 if ! command -v docker >/dev/null; then
-  curl -fsSL https://get.docker.com | sudo sh     # Docker's official install script
+  curl -fsSL --retry 5 --retry-all-errors https://get.docker.com | sudo sh     # Docker's official install script
   sudo systemctl enable --now docker             # start it now and at every boot
 fi
 docker --version
@@ -200,13 +200,15 @@ Same kernel version. A container isn't a mini computer, it's a fenced-off proces
 
 **Install it** (on Linux we also **check the download's SHA-256 checksum**: a habit worth having for every binary you put on a machine):
 
+> 💡 Every download in this module uses `curl -fsSL --retry 5 --retry-all-errors`: `-f` fail on an HTTP error instead of saving the error page, `-sS` quiet but still show errors, `-L` follow redirects, and `--retry 5 --retry-all-errors` try again (up to 5 times) when a download site has a hiccup, which happens more often than you'd think.
+
 **Linux / WSL2:**
 
 ```bash
 # official release binary + its checksum
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')   # amd64 or arm64: picks the right download
-curl -fsSLO "https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-${ARCH}"
-curl -fsSLO "https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-${ARCH}.sha256sum"
+curl -fsSLO --retry 5 --retry-all-errors "https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-${ARCH}"
+curl -fsSLO --retry 5 --retry-all-errors "https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-${ARCH}.sha256sum"
 sha256sum --check kind-linux-${ARCH}.sha256sum                  # must print: kind-linux-...: OK
 sudo install -m 0755 kind-linux-${ARCH} /usr/local/bin/kind
 rm kind-linux-${ARCH}*
@@ -246,9 +248,9 @@ No clusters yet: you'll create one in Step 3 and then see it with `docker ps`.
 
 ```bash
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')   # amd64 or arm64: picks the right download
-KUBECTL_VERSION=$(curl -fsSL https://dl.k8s.io/release/stable.txt)
-curl -fsSLO "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${ARCH}/kubectl"
-curl -fsSLO "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${ARCH}/kubectl.sha256"
+KUBECTL_VERSION=$(curl -fsSL --retry 5 --retry-all-errors https://dl.k8s.io/release/stable.txt)
+curl -fsSLO --retry 5 --retry-all-errors "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${ARCH}/kubectl"
+curl -fsSLO --retry 5 --retry-all-errors "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${ARCH}/kubectl.sha256"
 echo "$(cat kubectl.sha256)  kubectl" | sha256sum --check      # must print: kubectl: OK
 sudo install -m 0755 kubectl /usr/local/bin/kubectl
 rm kubectl kubectl.sha256
@@ -291,7 +293,7 @@ The second command prints an empty table: `kubectl` doesn't know any cluster yet
 
 ```bash
 # Helm's official installer script: downloads, verifies and installs the binary
-curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-4 | bash
+curl -fsSL --retry 5 --retry-all-errors https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-4 | bash
 ```
 
 **macOS:**
@@ -322,9 +324,9 @@ helm version --short
 
 ```bash
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')   # amd64 or arm64: picks the right download
-CILIUM_CLI_VERSION=$(curl -fsSL https://raw.githubusercontent.com/cilium/cilium-cli/main/stable.txt)
-curl -fsSLO "https://github.com/cilium/cilium-cli/releases/download/${CILIUM_CLI_VERSION}/cilium-linux-${ARCH}.tar.gz"
-curl -fsSLO "https://github.com/cilium/cilium-cli/releases/download/${CILIUM_CLI_VERSION}/cilium-linux-${ARCH}.tar.gz.sha256sum"
+CILIUM_CLI_VERSION=$(curl -fsSL --retry 5 --retry-all-errors https://raw.githubusercontent.com/cilium/cilium-cli/main/stable.txt)
+curl -fsSLO --retry 5 --retry-all-errors "https://github.com/cilium/cilium-cli/releases/download/${CILIUM_CLI_VERSION}/cilium-linux-${ARCH}.tar.gz"
+curl -fsSLO --retry 5 --retry-all-errors "https://github.com/cilium/cilium-cli/releases/download/${CILIUM_CLI_VERSION}/cilium-linux-${ARCH}.tar.gz.sha256sum"
 sha256sum --check cilium-linux-${ARCH}.tar.gz.sha256sum            # must print: ...: OK
 sudo tar xzvfC cilium-linux-${ARCH}.tar.gz /usr/local/bin
 rm cilium-linux-${ARCH}.tar.gz*
@@ -364,9 +366,9 @@ cilium image (stable): v1.20.5
 
 ```bash
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')   # amd64 or arm64: picks the right download
-HUBBLE_VERSION=$(curl -fsSL https://raw.githubusercontent.com/cilium/hubble/main/stable.txt)
-curl -fsSLO "https://github.com/cilium/hubble/releases/download/${HUBBLE_VERSION}/hubble-linux-${ARCH}.tar.gz"
-curl -fsSLO "https://github.com/cilium/hubble/releases/download/${HUBBLE_VERSION}/hubble-linux-${ARCH}.tar.gz.sha256sum"
+HUBBLE_VERSION=$(curl -fsSL --retry 5 --retry-all-errors https://raw.githubusercontent.com/cilium/hubble/main/stable.txt)
+curl -fsSLO --retry 5 --retry-all-errors "https://github.com/cilium/hubble/releases/download/${HUBBLE_VERSION}/hubble-linux-${ARCH}.tar.gz"
+curl -fsSLO --retry 5 --retry-all-errors "https://github.com/cilium/hubble/releases/download/${HUBBLE_VERSION}/hubble-linux-${ARCH}.tar.gz.sha256sum"
 sha256sum --check hubble-linux-${ARCH}.tar.gz.sha256sum
 sudo tar xzvfC hubble-linux-${ARCH}.tar.gz /usr/local/bin
 rm hubble-linux-${ARCH}.tar.gz*
