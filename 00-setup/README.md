@@ -938,7 +938,7 @@ The same recipe works for every UI in the course. Only the Service and the port 
 | Prometheus | `kubectl -n cilium-monitoring port-forward svc/prometheus 9090:9090` | 9090 | 08 |
 | Grafana | `kubectl -n cilium-monitoring port-forward svc/grafana 3000:3000` | 3000 | 08 |
 | Emissary diagnostics | `kubectl -n emissary port-forward deploy/emissary-ingress 8877:8877` | 8877 | 10 |
-| Calico Whisker | `kubectl -n calico-system port-forward svc/whisker 8081:8081` | 8081 | 13 |
+| Calico Whisker (HTTPS: open `https://`) | `kubectl -n calico-system port-forward svc/whisker 8081:8443` | 8081 | 13 |
 
 > ⚠️ `0.0.0.0` means **anyone who can reach the VM** can reach the UI. That's fine on a throwaway lab VM. On a cloud VM with a public IP, use the SSH tunnel instead. It's the same reason hostNetwork Pods need firewalls (B above).
 

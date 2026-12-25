@@ -6,6 +6,8 @@
 
 > 📘 **Read it as a website:** [**network.learnk8s.in**](https://network.learnk8s.in) — same content, with a sidebar for every module, search, dark mode and the animations built in. Part of [learnk8s.in](https://learnk8s.in).
 
+[![Every module tested end to end](https://github.com/vellankikoti/k8s-networking-zero-to-hero/actions/workflows/modules-e2e.yml/badge.svg)](https://github.com/vellankikoti/k8s-networking-zero-to-hero/actions/workflows/modules-e2e.yml) Every command in every module is run automatically, in order, on a fresh Ubuntu machine every week.
+
 ![The big picture](docs/images/big-picture.svg)
 
 ---
@@ -194,6 +196,21 @@ mkdocs serve      # then open http://127.0.0.1:8000
 ## 🤝 Contributing
 
 Changed Module 00 or a script in `scripts/`? Run `./scripts/test-module-00.sh` on a throwaway Linux VM: it pastes every command block of Module 00 into a fresh shell, in order, then tries the speed run. The same test runs on GitHub every week and on every pull request that touches setup ([![Module 00 tested end to end](https://github.com/vellankikoti/k8s-networking-zero-to-hero/actions/workflows/module-00-e2e.yml/badge.svg)](https://github.com/vellankikoti/k8s-networking-zero-to-hero/actions/workflows/module-00-e2e.yml)).
+
+Changed any other module? Build the lab (`./scripts/setup-cluster.sh`), then run that module's commands the way a learner would, each block in a fresh shell:
+
+```bash
+./scripts/test-modules.sh 05            # one module (it expects the earlier modules' apps, so run them in order)
+KEEP_GOING=1 ./scripts/test-modules.sh all   # every module; list all failures instead of stopping at the first
+```
+
+Rules that keep the course working for everyone:
+
+- **Every command block must work on its own**, pasted into a new terminal. If a block uses `$POD_B` or a shortcut like `$CW`, it sets it in its first lines. `python3 scripts/selfcontain-blocks.py <module>/README.md` adds missing definitions for you (`--check` only reports).
+- **Never hard-code** an IP, a Pod name or an interface name in a command: look it up (`kubectl get pod pod-b -o jsonpath='{.status.podIP}'`).
+- For blocks that can't run unattended, add an HTML comment right above the ```` ```bash ```` line (invisible on GitHub and on the website): `<!-- test: timeout 20 -->` (follows output until Ctrl-C), `<!-- test: fails -->` (demonstrates an error on purpose), `<!-- test: skip <why> -->`, `<!-- test: cwd <dir> -->`, `<!-- test: container <name> -->`, `<!-- test: instead <command> -->`. The details are at the top of `scripts/test-modules.sh`.
+
+The same test runs on GitHub for every pull request that touches a module, and every Monday.
 
 Found a typo, an outdated version, or an output that looks different on your machine? Open an issue or a pull request. Improvements to explanations and new "💥 break it" scenarios are very welcome.
 

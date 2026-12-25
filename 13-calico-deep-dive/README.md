@@ -122,7 +122,10 @@ Now read [`manifests/installation.yaml`](./manifests/installation.yaml): every l
 
 ```bash
 kubectl create -f 13-calico-deep-dive/manifests/installation.yaml
-watch kubectl get tigerastatus      # Ctrl-C when everything is AVAILABLE=True (2–4 min)
+# the operator now builds Calico (2–4 min). Wait for it, no Ctrl-C needed:
+until kubectl get tigerastatus calico apiserver >/dev/null 2>&1; do sleep 5; done
+kubectl wait --for=condition=Available tigerastatus/calico tigerastatus/apiserver --timeout=10m
+kubectl get tigerastatus
 ```
 
 ```text
@@ -263,7 +266,8 @@ kubectl delete -f 13-calico-deep-dive/manifests/many-pods.yaml
 ```bash
 kubectl exec web-a -- ip -br addr show eth0
 kubectl exec web-a -- ip route
-kubectl exec web-a -- ping -c1 -W1 192.168.120.5 >/dev/null; kubectl exec web-a -- ip neigh
+WEB_B=$(kubectl get pod web-b -o jsonpath='{.status.podIP}')
+kubectl exec web-a -- ping -c1 -W1 $WEB_B >/dev/null; kubectl exec web-a -- ip neigh   # talk to someone, then look at the ARP table
 ```
 
 ```text
@@ -378,7 +382,7 @@ until ! docker exec calico-lab-worker ip route | grep -q "via $(docker inspect -
   date +%T; docker exec calico-lab-worker ip route | grep proto | grep -v blackhole; sleep 15
 done
 echo "💥 routes to worker2's blocks are GONE"
-kubectl exec web-a -- ping -c2 -W1 $WEB_C          # fails: no route
+kubectl exec web-a -- ping -c2 -W1 $WEB_C || echo "✋ no route, so the ping fails: exactly what we expected"
 docker unpause calico-lab-worker2
 sleep 30; docker exec calico-lab-worker ip route | grep proto   # back
 ```
@@ -554,7 +558,7 @@ You'll find a rule matching the **source IPs of Pods labelled `app=web-a`** thro
 ```bash
 NODEPOD=$(kubectl get pod -n calico-system -l k8s-app=calico-node \
   --field-selector spec.nodeName=calico-lab-worker -o name)
-kubectl exec -n calico-system $NODEPOD -c calico-node -- sh -c 'ipset list | grep -A8 "^Name: cali40s" | head -20'    # calico-node is hostNetwork: same kernel ipsets as the node
+kubectl exec -n calico-system $NODEPOD -c calico-node -- ipset list | grep -A8 "^Name: cali40s" | head -20    # calico-node is hostNetwork: same kernel ipsets as the node
 ```
 
 The set contains `web-a`'s IP. Delete and recreate `web-a`, and the set updates within a second: **labels → IPs → ipsets → iptables**, kept in sync by Felix.
@@ -575,16 +579,17 @@ kubectl -n tunnel exec tun-a -- curl -s -m 3 -o /dev/null -w "%{http_code}\n" ht
 
 ### See it in Whisker (Calico's flow UI)
 
+<!-- test: timeout 15 -->
 ```bash
-kubectl port-forward -n calico-system svc/whisker 8081:8081
+kubectl port-forward -n calico-system svc/whisker 8081:8443     # Whisker serves HTTPS on 8443
 ```
 
-Open <http://localhost:8081> (Killercoda / iximiuz Labs: add `--address 0.0.0.0` and open port `8081` in the lab's port menu, [see Module 00](../00-setup/README.md#opening-a-web-ui-from-killercoda-iximiuz-labs-or-a-remote-vm)), re-run the curls, and watch **allowed** and **denied** flows appear with the policy that decided them. That's the same job as Hubble in Module 08.
+Open <https://localhost:8081> (it uses a self-signed certificate: accept the browser's warning, or click "Advanced → Proceed"). Killercoda / iximiuz Labs: add `--address 0.0.0.0` and open port `8081` in the lab's port menu, [see Module 00](../00-setup/README.md#opening-a-web-ui-from-killercoda-iximiuz-labs-or-a-remote-vm)), re-run the curls, and watch **allowed** and **denied** flows appear with the policy that decided them. That's the same job as Hubble in Module 08.
 
 Clean up the policies:
 
 ```bash
-kubectl delete -f 13-calico-deep-dive/manifests/global-deny-external.yaml \
+kubectl delete --ignore-not-found -f 13-calico-deep-dive/manifests/global-deny-external.yaml \
   -f 13-calico-deep-dive/manifests/policy-allow-web-a.yaml \
   -f 13-calico-deep-dive/manifests/policy-default-deny.yaml
 ```

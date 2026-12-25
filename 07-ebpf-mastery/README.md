@@ -370,12 +370,11 @@ $LAB bpftool map lookup pinned /sys/fs/bpf/xdp_lab_maps/proto_count key 1 0 0 0
 
 ### Step 6 — Flip the switch: drop ping, from user space, live
 
-<!-- test: fails -->
 ```bash
 LAB="kubectl -n kube-system exec -i ebpf-lab --"
 POD_B=$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')
 $LAB bpftool map update pinned /sys/fs/bpf/xdp_lab_maps/xdp_config key 0 0 0 0 value 1 0 0 0
-kubectl exec pod-a -- ping -c3 -W1 $POD_B
+kubectl exec pod-a -- ping -c3 -W1 $POD_B || echo "✋ every ping dropped: the switch works"
 kubectl exec pod-a -- curl -s -o /dev/null -w "%{http_code}\n" $POD_B
 $LAB bpftool map lookup pinned /sys/fs/bpf/xdp_lab_maps/proto_count key 1 0 0 0
 ```
