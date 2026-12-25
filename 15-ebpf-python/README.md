@@ -94,7 +94,7 @@ Pick **one** option.
 ### Option A — Linux laptop or VM (fastest)
 
 ```bash
-sudo apt-get install -y bpftrace python3      # Ubuntu/Debian; Fedora: sudo dnf install bpftrace
+sudo apt-get install -y bpftrace python3 iproute2 iptables curl   # Ubuntu/Debian; Fedora: sudo dnf install bpftrace iproute iptables curl
 sudo bpftrace -e 'BEGIN { printf("eBPF works!\n"); exit(); }'
 sudo bpftrace -lv tracepoint:sock:inet_sock_set_state    # the arguments from Part 0
 ```

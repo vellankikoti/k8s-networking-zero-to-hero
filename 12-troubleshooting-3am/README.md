@@ -170,6 +170,7 @@ Fix it properly: allow the storefront (or, as the incident's quick fix, delete t
 
 ```bash
 kubectl -n prod-incident delete cnp deny-storefront
+sleep 2                     # give Cilium a moment to apply the change
 kubectl -n prod-incident exec storefront -- curl -sS -m 3 -o /dev/null -w "%{http_code}\n" http://checkout-svc
 ```
 
@@ -234,6 +235,7 @@ The Service sends traffic to **`targetPort: 8080`**, but nginx listens on **80**
 ```bash
 kubectl -n incident-2 patch svc menu --type=json \
   -p '[{"op":"replace","path":"/spec/ports/0/targetPort","value":80}]'
+sleep 2                     # give Cilium a moment to apply the change
 kubectl -n incident-2 exec customer -- curl -sS -m 3 -o /dev/null -w "%{http_code}\n" http://menu
 ```
 
@@ -304,6 +306,7 @@ Fix: add an egress rule for DNS ([`solutions/incident-3-allow-dns.yaml`](./solut
 
 ```bash
 kubectl apply -f 12-troubleshooting-3am/solutions/incident-3-allow-dns.yaml
+sleep 2                     # give Cilium a moment to apply the change
 kubectl -n incident-3 exec shop -- curl -sS -m 5 -o /dev/null -w "%{http_code}\n" http://payments
 ```
 

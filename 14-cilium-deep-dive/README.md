@@ -389,11 +389,11 @@ wait
 
 > 🧠 That's a design principle worth remembering: **control plane down ≠ data plane down.** Same for kube-apiserver: if it dies, running Pods keep serving.
 
-Refresh the shortcut (the agent Pod has a new name):
+The agent Pod has a new name now. Every block below looks it up again on its first lines, so nothing to do; see for yourself:
 
 ```bash
 CILIUM_W=$(kubectl -n kube-system get pod -l k8s-app=cilium --field-selector spec.nodeName=k8s-networking-worker -o jsonpath='{.items[0].metadata.name}')
-CW="kubectl -n kube-system exec $CILIUM_W -c cilium-agent --"
+echo "the agent on worker is now: $CILIUM_W"
 ```
 
 ---
