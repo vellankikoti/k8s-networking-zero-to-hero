@@ -72,6 +72,8 @@ Explorer.lesson({
         exists. One name, asked for both record types (<dfn data-g="aaaa">A and AAAA</dfn>).</p>
         <p>Notice the trip: pod-c is on worker2, both CoreDNS Pods are on worker. Every DNS question crosses the tunnel.</p>`,
       real: [
+        { kind: "RADAR", title: "Radar: pod-c's DNS questions to CoreDNS (a later run, with Hide System off, last 1 minute)", cmd: "./scripts/visual-lab.sh up   # then Live Traffic, Hide System off, focus default/pod-c", img: "radar/l6-traffic.png",
+          rows: [["pod-c → coredns (kube-system) :53 · DNS · 1K", "Every question pod-c asked in the last minute. Radar hides kube-system unless you switch Hide System off."], ["DNS kitchen.default.svc.cluster.local.", "The question itself, in the flow table (needs Module 06's dns-visibility policy)."], ["red box", "Just Radar's colour for the kube-system namespace."]] },
         { kind: "HUBBLE", title: "pod-c's questions for 'kitchen'", cmd: "hubble observe --from-pod default/pod-c --protocol dns --print-node-name",
           out: "01:52:32.914 [k8s-networking-worker2]: default/pod-c:52095 (ID:20580) -> kube-system/coredns-559f6c778d-c6dww:53 (ID:1445) dns-request proxy FORWARDED (DNS Query kitchen.default.svc.cluster.local. AAAA)\n01:52:32.915 [k8s-networking-worker2]: default/pod-c:53127 (ID:20580) -> kube-system/coredns-559f6c778d-c6dww:53 (ID:1445) dns-request proxy FORWARDED (DNS Query kitchen.default.svc.cluster.local. A)" },
       ],

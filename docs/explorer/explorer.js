@@ -203,6 +203,7 @@
     $("#realPos").textContent = `${realI + 1} of ${st.real.length}`;
     $("#drawerBody").innerHTML = `<div class="cap"><span class="kind">${r.kind}</span><span class="real">CAPTURED ON THE COURSE CLUSTER</span>
       <h4>${r.title}</h4>${r.cmd ? `<pre>$ ${esc(r.cmd)}</pre>` : ""}${r.out ? `<pre>${esc(r.out)}</pre>` : ""}
+      ${r.img ? `<a href="${r.img}" target="_blank" rel="noopener" title="Open full size"><img class="shot" src="${r.img}" alt="${esc(r.title)}" loading="lazy"></a>` : ""}
       ${r.rows ? `<table>${r.rows.map((x) => `<tr><td>${esc(x[0])}</td><td>${x[1]}</td></tr>`).join("")}</table>` : ""}</div>`;
     $("#drawer").hidden = false;
   }

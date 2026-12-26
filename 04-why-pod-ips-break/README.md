@@ -37,6 +37,8 @@ That's exactly what happens when you hard-code a Pod IP.
 
 ## 🎙️ Watch it live
 
+> 🧭 **See it as an animation:** [Network Explorer, Lesson 7: the shop that saved a phone number](https://network.learnk8s.in/explorer/?lesson=pod-ips-break) follows it hop by hop, with real captures and Radar's live map.
+
 Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
 
 This module's whole lesson fits in four lines of the console. The shop calls the kitchen by its **Pod IP**; you delete that Pod; the shop keeps calling an address that nobody owns any more:
