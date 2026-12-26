@@ -147,6 +147,12 @@ The customer sends a secret token to the waiter. Let's listen on the **waiter's*
 WAITER=$(kubectl -n food-court get pod -l app=waiter,version=v1 -o jsonpath='{.items[0].metadata.name}')
 kubectl -n food-court debug $WAITER --profile=netadmin --image=nicolaka/netshoot \
   --target=whoami -c sniff -- timeout 20 tcpdump -i eth0 -nn -A "tcp port 80"
+# wait until the sniffer is really running (pulling the image can take a few seconds)
+for i in $(seq 60); do
+  kubectl -n food-court get pod $WAITER -o jsonpath='{.status.ephemeralContainerStatuses[?(@.name=="sniff")].state.running}' | grep -q . && break
+  sleep 1
+done
+sleep 2   # and give tcpdump a moment to start listening
 ```
 
 The sniffer now records for **20 seconds**, in the background. Right away, place three orders. Send them **straight to that waiter Pod**: the `waiter` Service would spread them over both waiters, and some would miss the one you're listening to.
@@ -233,6 +239,12 @@ So `curl http://waiter/` from the customer goes: customer app → customer's pro
 WAITER=$(kubectl -n food-court get pod -l app=waiter,version=v1 -o jsonpath='{.items[0].metadata.name}')
 kubectl -n food-court debug $WAITER --profile=netadmin --image=nicolaka/netshoot \
   --target=whoami -c sniff2 -- timeout 20 tcpdump -i eth0 -nn -A "tcp port 4143 or tcp port 80"
+# wait until the sniffer is really running (pulling the image can take a few seconds)
+for i in $(seq 60); do
+  kubectl -n food-court get pod $WAITER -o jsonpath='{.status.ephemeralContainerStatuses[?(@.name=="sniff2")].state.running}' | grep -q . && break
+  sleep 1
+done
+sleep 2   # and give tcpdump a moment to start listening
 ```
 
 Again, right away, three orders straight to that waiter Pod:
