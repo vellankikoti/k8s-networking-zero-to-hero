@@ -162,6 +162,8 @@ Explorer.lesson({
         <b>192.168.209.1</b>, web-a.</p>
         <p>Where Cilium matches an <i>identity</i> number (Lesson 10), Calico matches <i>IP addresses</i>, and Felix updates the ipset as Pods come and go.</p>`,
       real: [
+        { kind: "RADAR", title: "Radar on the Calico cluster: web-a forwarded, web-c dropped (a later run of the same policies, last 1 minute)", cmd: "# Radar, run like ./scripts/visual-lab.sh does, with a kubeconfig for calico-lab; then Live Traffic, 1 minute", img: "radar/l11-traffic.png",
+          rows: [["calico (top left)", "Radar's flow source here is Calico's Goldmane, the same service Whisker reads. No Hubble needed."], ["web-a → web-b", "Forwarded: matched web-allow-web-a."], ["web-c → web-b", "Dropped by web-b's default deny."], ["No HTTP detail", "Calico flows are L3/L4: ports and verdicts, not URLs."]] },
         { kind: "WHISKER", title: "Calico Whisker: web-a allowed, web-c denied by web-b (same run)", cmd: "kubectl port-forward -n calico-system svc/whisker 8081:8443   # open https://localhost:8081", img: "shots/l11-whisker.png",
           rows: [["Deny · web-c → web-b · Destination", "web-b's side denied it: the default-deny policy."], ["Allow · web-c → web-b · Source", "web-c's own side let the SYN out: the policies here are ingress-only."], ["Allow · web-a → web-b", "Matched web-allow-web-a."]] },
       ],

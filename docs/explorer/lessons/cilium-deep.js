@@ -73,6 +73,10 @@ Explorer.lesson({
         <p>The eBPF programs and maps aren't inside the agent process: they're in the kernel, <dfn data-g="pinned">pinned</dfn> in
         <code>/sys/fs/bpf</code>. While the agent is away, new Pods can't get networking and policy changes wait. When it returns, it reads the maps
         back and carries on.</p>`,
+      real: [
+        { kind: "RADAR", title: "Radar focused on pod-a during an agent kill: every flow forwarded (a later run, last 1 minute)", cmd: "./scripts/visual-lab.sh up   # then Live Traffic, focus default/pod-a, 1 minute", img: "radar/l12-traffic.png",
+          rows: [["pod-a → pod-c, all Forwarded", "pod-a curled pod-c every half second while cilium-9mj9h was deleted and replaced by cilium-mskvh: 93 of 93 curls and 150 of 150 pings got through."], ["no Dropped rows", "Nothing was lost while the agent was gone."]] },
+      ],
       remember: "Control plane down is not data plane down: the kernel keeps forwarding from the maps the agent left behind.",
     },
     {

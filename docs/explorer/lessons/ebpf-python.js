@@ -132,6 +132,10 @@ Explorer.lesson({
         <ul><li><b>pod-a → pod-b</b>: connect, handshake in 125 µs, 200.</li>
         <li><b>pod-c → pod-b</b>: connect, <b>dropped</b> by the tc hook, retransmit, dropped again, every second until curl gives up.</li>
         <li><b>10.244.2.223 → the kitchen Service, every second</b>: that's the pizza-shop's heartbeat, the same one the live console narrates.</li></ul>`,
+      real: [
+        { kind: "RADAR", title: "The same three stories in Radar (a later run of the same scene, last 1 minute)", cmd: "./scripts/visual-lab.sh up   # then Live Traffic, namespace default, 1 minute", img: "radar/l13-traffic.png",
+          rows: [["pizza-shop → kitchen (orange)", "The heartbeat your X-Ray saw every second: the busiest edge."], ["pod-a → pod-b", "Forwarded."], ["pod-c → pod-b", "Dropped, in the Flows table. Your X-Ray showed where in the kernel (TC_INGRESS); Radar shows the map."]] },
+      ],
       why: `<b>Use it for real:</b> keep the X-Ray running while you work through Module 12's 3 AM incidents. Write down what it told you before you
         read the solution. That's how you train your instincts.`,
       go: { href: "?lesson=ebpf", text: "Lesson 10: the eBPF Cilium itself runs" },
