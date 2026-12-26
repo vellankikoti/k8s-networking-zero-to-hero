@@ -537,7 +537,7 @@ sleep 1; kubectl exec pod-a -- curl -s $POD_C/secret.txt; wait
 
 Packets now travel on **UDP 51871** (Cilium's WireGuard port), and `grep` finds **0** pineapples. Your apps changed nothing.
 
-> 🧠 Each agent generates a key pair and publishes the public key on its `CiliumNode` object (`kubectl get ciliumnode -o yaml | grep -i wireguard`). Peers are configured from those. No certificates to manage.
+> 🧠 Each agent generates a key pair and publishes the public key on its `CiliumNode` object, as the annotation `network.cilium.io/wg-pub-key` (`kubectl get ciliumnode -o yaml | grep wg-pub-key`). Peers are configured from those. No certificates to manage.
 
 Turn it off again (it costs CPU on a laptop):
 

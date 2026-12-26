@@ -1,7 +1,8 @@
 // Lesson: the head chef and the recipe cards.  Cilium's agent, identities, and what survives without it (Module 14).
 //
-// Every output was captured on the course cluster on one run, except where a
-// card's title says otherwise. Your names and numbers will differ.
+// Every output was captured on the course cluster on one run, except the
+// WireGuard step: the capture sandbox has no WireGuard, so that step was
+// captured on a GitHub Actions runner (it says so). Your names and numbers will differ.
 Explorer.lesson({
   id: "cilium-deep",
   title: "Cilium deep dive: identities, the agent, the wire",
@@ -11,7 +12,7 @@ Explorer.lesson({
     <p class="lead">Cilium's agent is the head chef: it writes the recipe cards (eBPF programs and maps, Lesson 10) and the kernel cooks from them.
     So what happens when the chef walks out mid-service?</p>
     <p>You'll see how labels become <dfn data-g="identity">identity</dfn> numbers, kill the agent while 150 pings are in flight, read a "secret"
-    straight off the wire, and catch the <dfn data-g="socklb">socket load balancer</dfn> making a Service IP disappear before a packet exists.</p>`,
+    straight off the wire, lock it with WireGuard, and catch the <dfn data-g="socklb">socket load balancer</dfn> making a Service IP disappear before a packet exists.</p>`,
   frames: [
     { x: 30, y: 30, w: 1140, h: 690, title: "kind cluster k8s-networking · Cilium, VXLAN, kube-proxy-free", kind: "cluster" },
     { x: 60, y: 110, w: 520, h: 520, title: "k8s-networking-worker", sub: "172.18.0.4", kind: "node" },
@@ -87,11 +88,33 @@ Explorer.lesson({
       body: `<p>VXLAN is an envelope, not a safe. The node's <code>eth0</code> carries the whole HTTP response in plain text, readable by anything that
         can capture on the path between nodes.</p>
         <p>The garbage before it is the outer IP, UDP and VXLAN headers and the inner TCP header, printed as text.</p>`,
-      why: `<b>How the guide fixes it:</b> Module 14 Part 7 turns on <dfn data-g="wireguard">WireGuard</dfn>
-        (<code>cilium upgrade --reuse-values --set encryption.enabled=true --set encryption.type=wireguard</code>). Packets then travel on
-        <b>UDP 51871</b>, and the same grep finds 0 pineapples. <b>Not shown here:</b> the sandbox this lesson was captured in has no WireGuard
-        support (the agents never became ready with it and <code>cilium_wg0</code> never appeared), so there's no capture of the encrypted side. Run it on
-        your own machine: most kernels from 5.6 on have it.`,
+    },
+    {
+      title: "Turn on WireGuard: 0 pineapples",
+      lead: "One setting. The same secret now crosses the wire as random bytes on UDP 51871.",
+      focus: [20, 100, 1160, 560],
+      hl: ["vx1", "vx2", "podA", "podC"],
+      path: ["podC", "vx2", "vx1", "lxcA", "podA"],
+      tag: "encrypted, UDP 51871",
+      tone: "ok",
+      cmd: ["cilium upgrade --version 1.20.3 --reuse-values --set encryption.enabled=true --set encryption.type=wireguard", "kubectl -n kube-system rollout restart ds/cilium && kubectl -n kube-system rollout status ds/cilium", "tcpdump -ni eth0 -c 4 'udp port 51871' &   # on the worker node", "kubectl exec pod-a -- curl -s -o /dev/null $POD_C/secret.txt", "tcpdump -ni eth0 -A | grep -a pineapple | wc -l &", "kubectl exec pod-a -- curl -s $POD_C/secret.txt"],
+      out: ["daemon set \"cilium\" successfully rolled out", "12:46:49.225260 IP 172.18.0.4.51871 > 172.18.0.2.51871: UDP, length 192", "12:46:49.225314 IP 172.18.0.4.51871 > 172.18.0.2.51871: UDP, length 192", "12:46:49.225945 IP 172.18.0.2.51871 > 172.18.0.4.51871: UDP, length 240", "12:46:49.225978 IP 172.18.0.2.51871 > 172.18.0.4.51871: UDP, length 288", "the secret sauce is pineapple", "0"],
+      body: `<p><b>Captured on a GitHub Actions runner</b> (kernel 7.0.0-1024-azure), on the same course cluster built the same way: the sandbox
+        used for the other steps has no <dfn data-g="wireguard">WireGuard</dfn>. There pod-a was 10.244.1.104 and pod-c 10.244.2.50.</p>
+        <p>After one <code>cilium upgrade</code> and an agent restart, traffic between nodes leaves as <b>UDP 51871</b>, Cilium's WireGuard port. pod-a
+        still gets its secret, but the same grep on <code>eth0</code> finds <b>0</b> pineapples. Neither app changed.</p>`,
+      real: [
+        { kind: "CILIUM", title: "WireGuard is on (GitHub runner)", cmd: "kubectl -n kube-system exec $CILIUM_W -c cilium-agent -- cilium-dbg encrypt status; docker exec k8s-networking-worker ip -br link show cilium_wg0",
+          out: "Encryption: Wireguard\nInterface: cilium_wg0\n\tPublic key: zh7+d26TJmBTOP+tJ/t7dJvpV/1bQLVg4fxT85+foUY=\n\tNumber of peers: 2\ncilium_wg0       UNKNOWN        <POINTOPOINT,NOARP,UP,LOWER_UP>",
+          rows: [["cilium_wg0", "A new interface on every node: the WireGuard tunnel."], ["Number of peers: 2", "The two other nodes in the cluster."]] },
+        { kind: "KUBECTL", title: "Where the other nodes find that key (GitHub runner)", cmd: "kubectl get ciliumnode k8s-networking-worker -o yaml | grep wg-pub-key",
+          out: "    network.cilium.io/wg-pub-key: zh7+d26TJmBTOP+tJ/t7dJvpV/1bQLVg4fxT85+foUY=",
+          rows: [["network.cilium.io/wg-pub-key", "Each agent publishes its public key on its CiliumNode. Peers configure themselves from those: no certificates to manage."]] },
+        { kind: "TCPDUMP", title: "One encrypted packet, byte by byte (GitHub runner)", cmd: "tcpdump -ni eth0 -c 1 -X 'udp port 51871 and greater 300'",
+          out: "12:46:56.320704 IP 172.18.0.2.51871 > 172.18.0.4.51871: UDP, length 288\n\t0x0000:  4500 013c 61a7 0000 4011 bfdf ac12 0002  E..<a...@.......\n\t0x0010:  ac12 0004 ca9f ca9f 0128 5964 0400 0000  .........(Yd....\n\t0x0020:  df5f e95f b000 0000 0000 0000 f377 5d4d  ._._.........w]M\n\t0x0030:  ae43 9f93 f8e2 79cf eee6 e3df d752 6973  .C....y......Ris\n\t0x0040:  2b94 3184 8ff5 3a3b bb13 2f1e c275 5637  +.1...:;../..uV7\n\t0x0050:  d832 1b7d 2080 7c4c 2c16 9e86 1f2e 36db  .2.}..|L,.....6.\n\t...\n\t0x0120:  1d19 c132 9008 94ae 2cfa f19f 50e1 6e86  ...2....,...P.n.\n\t0x0130:  d72a 0a64 2025 8721 f199 4c87            .*.d.%.!..L.",
+          rows: [["ac12 0002 → ac12 0004", "Outer IPs: node 172.18.0.2 to node 172.18.0.4."], ["ca9f ca9f", "Ports 51871 → 51871."], ["0400 0000", "WireGuard message type 4: encrypted data."], ["the rest", "Ciphertext. Pod IPs, HTTP and the secret are all inside, unreadable."]] },
+      ],
+      remember: "VXLAN is an envelope; WireGuard is a locked envelope. One Cilium setting, no app changes.",
     },
     {
       title: "The Service IP that never leaves",
@@ -131,7 +154,7 @@ Explorer.lesson({
     html: `<ol>
       <li><b>Identities</b>: each label set gets a number; policies match numbers, not IPs.</li>
       <li><b>The agent can die</b> and traffic keeps flowing (150/150): programs and maps are pinned in the kernel.</li>
-      <li><b>VXLAN isn't encryption</b>: a node's tcpdump reads Pod traffic. WireGuard fixes it (UDP 51871).</li>
+      <li><b>VXLAN isn't encryption</b>: a node's tcpdump reads Pod traffic. With WireGuard on, the same capture finds 0 secrets (UDP 51871).</li>
       <li><b>The socket LB</b> swaps a Service IP for a Pod IP inside <code>connect()</code>, for node processes.</li></ol>
       <p>Hands on: <a href="/14-cilium-deep-dive/">Module 14</a>: Envoy, endpoints, conntrack, native routing and WireGuard.</p>`,
     cmd: ["cilium status"],
