@@ -23,7 +23,7 @@ Controls: **▶** plays, **⏮ ⏭** or the arrow keys step, the timeline jumps,
 | 9. [`linux-by-hand`](lessons/linux-by-hand.js) | Plain Linux, no Kubernetes: a namespace, a veth cable, a server only its own namespace can see, a bridge, a gateway and NAT (seen on the wire and in conntrack) |
 | 10. [`ebpf`](lessons/ebpf.js) | The eBPF programs on every cable of a node, one program up close (939 bytes of JIT code), the Service, conntrack and policy maps, a drop traced to `bpf_lxc.c:2401`, and a one-line bpftrace program |
 | 11. [`calico`](lessons/calico.js) | Calico on its own cluster: /26 blocks, the fake gateway 169.254.1.1, BGP-learned routes, Pod IPs bare on the wire (and a VXLAN pool), a silent node losing its routes, kube-proxy and Felix iptables, Whisker |
-| 12. [`cilium-deep`](lessons/cilium-deep.js) | Identities, the agent killed mid-ping (150/150), a secret read inside VXLAN (WireGuard explained, not captured: no support in the capture sandbox), the socket load balancer |
+| 12. [`cilium-deep`](lessons/cilium-deep.js) | Identities, the agent killed mid-ping (150/150), a secret read inside VXLAN, then WireGuard on and 0 secrets on the wire (captured on a GitHub Actions runner), the socket load balancer |
 | 13. [`ebpf-python`](lessons/ebpf-python.js) | Module 15's five Python eBPF tools on the cluster: the Snitch, the Stopwatch (same node vs VXLAN), timeout vs refused, the kernel's drop reasons, and the X-Ray |
 
 ## Add a lesson
