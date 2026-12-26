@@ -67,6 +67,9 @@ Check that it answers, then open **<http://localhost:8080>** and keep it open ne
 
 ```bash
 curl -s http://localhost:8080 | grep -o "Live network console"
+# Radar takes a few seconds to start (the first time, Docker also downloads it):
+for i in $(seq 60); do curl -sf -o /dev/null http://localhost:9280 && break; sleep 2; done
+curl -sf -o /dev/null http://localhost:9280 && echo "📡 Radar answers on http://localhost:9280"
 ```
 
  In a browser lab (Killercoda, iximiuz Labs) run `ADDRESS=0.0.0.0 ./scripts/visual-lab.sh up` instead and open port 8080 in the lab's port menu.
