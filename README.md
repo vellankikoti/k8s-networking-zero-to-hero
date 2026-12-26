@@ -125,12 +125,13 @@ When you're done (or want to start over):
 
 Keep it open next to your terminal. Every command you run shows up as **one plain-English line per connection**: who called whom, on the same node or through the tunnel, the HTTP answer, the DNS question, or 🚫 blocked and why. Background chatter is folded so your own commands stand out.
 
-![The live network console](docs/images/live/console-story.png)
+![The live network console: the story next to Radar's live traffic map](docs/images/live/console-with-radar.png)
 
 | Part | Shows | Built on (all open source) |
 |---|---|---|
 | 🎙️ The story | each connection as a sentence | [Cilium Hubble](https://github.com/cilium/hubble) + [`visual-lab/narrator.py`](visual-lab/narrator.py) |
-| 🛰️ Traffic map tab | who talks to whom, red when dropped | Hubble UI |
+| 📡 Radar tab | the live traffic map (HTTP latency, DNS, drops) and the topology of every Service, Deployment and Pod | [Radar](https://github.com/skyhook-io/radar) |
+| 🛰️ Hubble UI tab | Hubble's own service map, red when dropped | Hubble UI |
 | 🦈 Wiring tab | every node, Pod and virtual cable | [Edgeshark](https://github.com/siemens/edgeshark) |
 | 🔬 termshark (terminal) | the packets, byte by byte, inside any Pod | [termshark](https://github.com/gcla/termshark) in `nicolaka/netshoot` |
 
