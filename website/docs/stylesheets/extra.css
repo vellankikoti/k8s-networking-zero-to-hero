@@ -1,6 +1,8 @@
 /* Wide command-output tables and diagrams: scroll instead of squashing */
 .md-typeset table:not([class]) { display: table; font-size: .72rem; }
-.md-typeset img[src$=".svg"] { display: block; margin: 1rem auto; background: #fff; border-radius: 6px; }
+/* Diagrams (docs/images/*.svg) stand on their own line; badges and icons stay inline in the text */
+.md-typeset img[src*="images/"][src$=".svg"] { display: block; margin: 1rem auto; background: #fff; border-radius: 6px; }
+.md-typeset img[src*="badge.svg"] { display: inline; vertical-align: middle; margin: 0 .2em; }
 /* Module titles are long: keep the H1 readable */
 .md-typeset h1 { font-weight: 700; line-height: 1.25; }
 /* Checklists at the top of each module ("What you will learn") */
