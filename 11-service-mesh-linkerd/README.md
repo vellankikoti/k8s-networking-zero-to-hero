@@ -63,6 +63,8 @@ The workers don't change at all. They still just "talk normally" — the bodygua
 
 ## 🎙️ Watch it live
 
+> 🧭 **See it as an animation:** [Network Explorer, Lesson 8: a bodyguard for every Pod](https://network.learnk8s.in/explorer/?lesson=service-mesh) follows it hop by hop, with real captures and Radar's live map.
+
 Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
 
 - Keep the console open before and after you mesh the apps: the calls are the same, but with Linkerd each one now travels through a **proxy** next to each Pod. Watch how the ports and the HTTP lines change.
@@ -184,6 +186,8 @@ Tell Linkerd to inject proxies into every new Pod in the namespace, then restart
 kubectl annotate ns food-court linkerd.io/inject=enabled
 kubectl -n food-court rollout restart deploy
 kubectl -n food-court rollout status deploy/customer deploy/waiter deploy/waiter-v2 deploy/chef
+# wait until the old, un-meshed Pods are gone (else later steps can pick a dying one)
+kubectl -n food-court wait --for=delete pod -l '!linkerd.io/control-plane-ns' --timeout=120s
 kubectl -n food-court get pods
 ```
 

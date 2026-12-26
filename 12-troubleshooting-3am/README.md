@@ -58,6 +58,17 @@ Always use: `curl -sS -m 3 -o /dev/null -w "%{http_code}\n" URL; echo "exit=$?"`
 
 ## 🎙️ Watch it live
 
+> 🧭 **Symptom → lesson.** Each failure in this module has a Network Explorer lesson that shows it happening, hop by hop, with real captures:
+>
+> | You see | Watch |
+> |---|---|
+> | curl hangs, then exit 28 (timeout) | [Lesson 3: locked doors](https://network.learnk8s.in/explorer/?lesson=network-policy) (a policy drop) |
+> | `403` from Envoy, not from your app | [Lesson 3, step 8](https://network.learnk8s.in/explorer/?lesson=network-policy#8) (an L7 rule) |
+> | Hubble says `Stale or unroutable IP` | [Lesson 7: why Pod IPs break](https://network.learnk8s.in/explorer/?lesson=pod-ips-break) |
+> | `NXDOMAIN`, or slow lookups for outside names | [Lesson 6: one name, eight questions](https://network.learnk8s.in/explorer/?lesson=dns-ndots) |
+> | Works inside, not from your laptop | [Lesson 2: NodePort](https://network.learnk8s.in/explorer/?lesson=nodeport) |
+> | 404 from the gateway | [Lesson 4: Ingress](https://network.learnk8s.in/explorer/?lesson=ingress) (no matching route) |
+
 Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
 
 **At 3 AM, open the console first.** Every incident in this module leaves a trace there before you've typed a single debugging command:

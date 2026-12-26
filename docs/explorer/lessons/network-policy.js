@@ -144,6 +144,8 @@ Explorer.lesson({
         <p>No IP appears anywhere in the rule. The shop can restart, move nodes and change IP all day: it keeps its label, so it keeps its
         <dfn data-g="identity">identity</dfn> (30471), so it stays allowed.</p>`,
       real: [
+        { kind: "RADAR", title: "Radar's topology with Policies on: both policies attached to the kitchen (a later run)", cmd: "./scripts/visual-lab.sh up   # then Topology \u2192 Policies", img: "radar/l3-topology.png",
+          rows: [["NetworkPolicy default-deny-ingress", "podSelector {} selects every Pod: drawn on its own, it applies to all."], ["kitchen-allow-pizza-shop → Deployment kitchen", "The allow rule, linked to the Pods it selects (app=kitchen)."]] },
         { kind: "YAML", title: "09-network-policy/manifests/02-allow-shop-to-kitchen.yaml", cmd: "",
           out: "spec:\n  podSelector:\n    matchLabels:\n      app: kitchen\n  policyTypes:\n    - Ingress\n  ingress:\n    - from:\n        - podSelector:\n            matchLabels:\n              app: pizza-shop\n      ports:\n        - protocol: TCP\n          port: 80" },
       ],
@@ -161,6 +163,8 @@ Explorer.lesson({
       body: `<p>Look at the two verdicts below: the same kitchen Pod, kitchen-djjqt, on the same node, about a second apart. One caller is <b>ALLOWED</b>, the other
         <b>DENIED</b>. The only difference is the identity on the packet: <b>30471</b> (app=pizza-shop) or <b>32015</b> (app=pod-a).</p>`,
       real: [
+        { kind: "RADAR", title: "Radar: the shop allowed, pod-a dropped (a later run of the same policies, last 1 minute)", cmd: "./scripts/visual-lab.sh up   # then Live Traffic, focus default/kitchen, 1 minute", img: "radar/l3-traffic.png",
+          rows: [["pod-a → kitchen · 111 (grey dashes)", "Dropped: in Radar's data every pod-a → kitchen connection has the verdict dropped."], ["pizza-shop → kitchen · 395 (orange dashes)", "Forwarded: orange dashes are Radar's hot path, the busiest edge."]] },
         { kind: "HUBBLE", title: "Policy verdicts on worker2", cmd: "hubble observe --to-label app=kitchen --type policy-verdict --print-node-name",
           out: "16:58:21.697 [k8s-networking-worker2]: default/pod-a:46506 (ID:32015) <> default/kitchen-59dcddf65b-djjqt:80 (ID:54615) policy-verdict:none INGRESS DENIED (TCP Flags: SYN)\n16:58:22.784 [k8s-networking-worker2]: default/pizza-shop-5567559f89-j92df:37602 (ID:30471) -> default/kitchen-59dcddf65b-djjqt:80 (ID:54615) policy-verdict:L3-L4 INGRESS ALLOWED (TCP Flags: SYN)",
           rows: [["ID:32015 DENIED", "pod-a: no rule allows app=pod-a."], ["ID:30471 ALLOWED", "The shop: matched kitchen-allow-pizza-shop."], ["L3-L4", "Decided on addresses and ports (identities and TCP 80)."]] },

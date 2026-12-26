@@ -2,6 +2,8 @@
 
 An interactive, step-by-step map of the cluster's network: one request at a time, hop by hop, drawn with the official Kubernetes icons. Served at **<https://network.learnk8s.in/explorer/>**.
 
+Most lessons also show the same scene in **Radar** (the visual lab's live traffic map): a real screenshot in the step's **See the real thing**, with what to look at.
+
 Each step: the map zooms onto the parts involved and dims the rest, a dot carries the packet along its path, the terminal types the command, and the side panel tells the story, with glossary words (dotted underline), **See the real thing** (output captured on the course cluster) and **Why?** (the deeper reason).
 
 Controls: **▶** plays, **⏮ ⏭** or the arrow keys step, the timeline jumps, **1×** changes speed, **☀** switches day and night. Every step has its own link (`?lesson=request-journey#4`).
@@ -16,6 +18,8 @@ Controls: **▶** plays, **⏮ ⏭** or the arrow keys step, the timeline jumps,
 | 4. [`ingress`](lessons/ingress.js) | `curl localhost:31211/menu/` through Emissary: NodePort to Envoy, a Mapping, a brand-new connection, what the app sees, and a 404 |
 | 5. [`pod-network`](lessons/pod-network.js) | `kubectl run new-pod` to Ready in 0.6 s: scheduler, kubelet, containerd's sandbox (pause), the CNI plugin, Cilium's IPAM, the veth pair, the identity and the eBPF program |
 | 6. [`dns-ndots`](lessons/dns-ndots.js) | `api.github.com` from a Pod: the search list and ndots:5 turn one lookup into 8 questions (6 NXDOMAIN); a trailing dot cuts it to 2 |
+| 7. [`pod-ips-break`](lessons/pod-ips-break.js) | The shop saved a kitchen Pod's IP; the Pod is replaced with a new IP; Cilium drops every order as "stale or unroutable IP"; the Service name fixes it |
+| 8. [`service-mesh`](lessons/service-mesh.js) | Linkerd: the secret read off the wire, one annotation adds a proxy to every Pod, the same sniff finds 0 secrets, SECURED edges and `tap tls=true` |
 
 ## Add a lesson
 
@@ -26,7 +30,7 @@ A lesson is one data file in `lessons/`, plus one `<script>` line in `index.html
 - `edges`: the cables between them (`dash: true` for virtual ones).
 - `steps`: for each step, `focus` (the area to zoom to), `hl` (what to highlight), `path` (where the dot travels), `tag` (the label on the dot), `cmd`/`out` (the terminal), and the story: `title`, `lead`, `body`, `real`, `why`, `remember`, `go`.
 
-**Rule for `real`:** only output that was really captured on the course cluster, from one run, so all the numbers on the map agree with each other.
+**Rule for `real`:** only output that was really captured on the course cluster, from one run, so all the numbers on the map agree with each other. A card from a different run (like most Radar screenshots, in `radar/`) says so in its title. A card can show a screenshot with `img: "radar/<file>.png"`.
 
 ## Credits
 

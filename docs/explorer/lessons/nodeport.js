@@ -156,6 +156,8 @@ Explorer.lesson({
       body: `<p>worker2 removes the envelope, sees identity <b>world</b>, checks the kitchen's rules (none block it yet), and delivers the packet to
         kitchen-djjqt.</p>`,
       real: [
+        { kind: "RADAR", title: "Radar: visitors from outside, as 'Internet' (a later run of the same scene, last 1 minute)", cmd: "./scripts/visual-lab.sh up   # then Live Traffic, focus default/kitchen, 1 minute", img: "radar/l2-traffic.png",
+          rows: [["Internet · Inbound traffic", "Radar's name for identity 2 (world): curl localhost:31100 from the laptop."], ["868 connections", "Every visitor in the last minute, all landing on kitchen Pods."], ["flow table: world → kitchen-…", "Hubble's view: source world, TCP:80, Forwarded."]] },
         { kind: "HUBBLE", title: "Hubble on both nodes: from 'world', through the tunnel, into the Pod", cmd: "hubble observe --to-label app=kitchen --print-node-name",
           out: "[k8s-networking-control-plane]: 10.244.0.49:58156 (world) -> default/kitchen-59dcddf65b-djjqt:80 (ID:54615) to-overlay FORWARDED (TCP Flags: ACK, PSH)\n[k8s-networking-worker2]: 10.244.0.49:58156 (world) -> default/kitchen-59dcddf65b-djjqt:80 (ID:54615) to-endpoint FORWARDED (TCP Flags: ACK, PSH)",
           rows: [["(world)", "Hubble's name for identity 2."], ["to-overlay / to-endpoint", "Into the tunnel on the control-plane, into the Pod on worker2."]] },

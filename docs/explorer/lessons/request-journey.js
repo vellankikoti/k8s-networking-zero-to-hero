@@ -148,6 +148,8 @@ Explorer.lesson({
         <p>The purple dot isn't a packet: it's that <i>decision</i>, made inside pod-a's own kernel. curl never notices. It still thinks
         it's talking to 10.96.206.3.</p>`,
       real: [
+        { kind: "RADAR", title: "Radar's topology: the Service, its Deployment and the 3 Pods it can pick from (a later run, so the Pod names differ)", cmd: "./scripts/visual-lab.sh up   # then Topology \u2192 namespace default", img: "radar/l1-topology.png",
+          rows: [["Service kitchen ClusterIP :80", "The promise: one name, one virtual IP."], ["Deployment kitchen 3/3 ready", "Keeps three kitchen Pods running."], ["3 Pods + CiliumEndpoints", "The real places a connection can land; each has a Cilium endpoint."]] },
         { kind: "CILIUM", title: "Cilium's Service table on the worker node", cmd: "kubectl -n kube-system exec <cilium agent on worker> -- cilium-dbg service list",
           out: "ID   Frontend             Service Type   Backend\n8    10.96.206.3:80/TCP   ClusterIP      1 => 10.244.1.59:80/TCP (active)\n                                        2 => 10.244.1.168:80/TCP (active)\n                                        3 => 10.244.3.121:80/TCP (active)",
           rows: [["Frontend", "The ClusterIP:port your app asks for."], ["Backend 1-3", "The real kitchen Pods. Each new connection gets one of them."]] },
@@ -300,6 +302,10 @@ Explorer.lesson({
         console turns that stream into one sentence per connection:</p>
         <p><code>📦 pod-a ─▶ 🍽️ kitchen-f54t5 :80 (a Pod of Service 'kitchen') 🚇 across nodes (worker → worker2) 🔌 connecting</code></p>
         <p>Now that you know what each word means, run it on your own cluster and watch your requests travel.</p>`,
+      real: [
+        { kind: "RADAR", title: "Radar's live traffic map: pod-a calling the kitchen (a later run of the same scene)", cmd: "./scripts/visual-lab.sh up   # then open http://localhost:9280/traffic?focus=default/kitchen", img: "radar/l1-traffic.png",
+          rows: [["pod-a → kitchen · 239", "pod-a's connections to the kitchen Service's Pods in the last 5 minutes."], ["orange dashes", "Radar's hot path: the busiest edge, not a drop."], ["flow table", "Each connection Hubble saw: pod-a → kitchen-…, TCP:80, Forwarded."]] }
+      ],
       go: { href: "https://github.com/vellankikoti/k8s-networking-zero-to-hero/blob/main/visual-lab/README.md", text: "The live network console" },
     },
   ],

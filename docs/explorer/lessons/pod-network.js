@@ -170,6 +170,8 @@ Explorer.lesson({
         routing, Hubble.</p>
         <p>From the CNI request at .648 to the program loaded at .735: <b>87 ms</b>.</p>`,
       real: [
+        { kind: "RADAR", title: "Radar's topology: new-pod and the CiliumEndpoint Cilium created for it (a later run)", cmd: "./scripts/visual-lab.sh up   # then Topology \u2192 namespace default", img: "radar/l5-topology.png",
+          rows: [["POD new-pod → CILIUMENDPOINT new-pod", "The endpoint is Cilium's record of the Pod: its IP, identity and the eBPF program on its cable."], ["every Pod has one", "pod-a, pod-b, pod-c, the shop and each kitchen Pod got the same treatment."]] },
         { kind: "CILIUM LOG", title: "Identity, program, done", cmd: "kubectl -n kube-system logs <cilium agent on worker> | grep endpointID=1237",
           out: "01:51:39.648211 msg=\"Resolving identity labels (blocking)\" k8sPodName=default/new-pod ipv4=10.244.2.134 endpointID=1237\n01:51:39.652177 msg=\"Waiting for endpoint to be generated\" identity=25545 k8sPodName=default/new-pod endpointID=1237\n01:51:39.734776 msg=\"Reloaded endpoint BPF program\" identity=25545 k8sPodName=default/new-pod endpointID=1237\n01:51:39.735084 msg=\"Successful endpoint creation\" identity=25545 k8sPodName=default/new-pod endpointID=1237" },
         { kind: "BPFTOOL", title: "The program on the new cable", cmd: "kubectl -n kube-system exec <cilium agent on worker> -- bpftool net show dev lxcafe316bd8d29",

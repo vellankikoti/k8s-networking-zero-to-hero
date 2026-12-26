@@ -105,6 +105,8 @@ Explorer.lesson({
         Service <code>menu-v1</code>. A <code>/orders/</code> request would match the <b>orders</b> Mapping instead.</p>
         <p>The purple path is that decision, made inside Envoy. No packet travels it.</p>`,
       real: [
+        { kind: "RADAR", title: "Radar's topology of the pizza namespace (a later run)", cmd: "./scripts/visual-lab.sh up   # then Topology \u2192 namespace pizza", img: "radar/l4-topology.png",
+          rows: [["3 Services → 3 Deployments → Pods", "The apps behind the front door."], ["no Mapping boxes", "Radar doesn't draw Emissary's Mapping objects (it knows Gateway API, Istio, Traefik and Contour routes), so the routing itself is only visible in Envoy, and in this lesson."]] },
         { kind: "TERMINAL", title: "The routing table, as Kubernetes objects", cmd: "kubectl get mappings -A; kubectl get listeners,hosts -A",
           out: "NAMESPACE   NAME     SOURCE PREFIX   DEST SERVICE\npizza       menu     /menu/          menu-v1.pizza:80\npizza       orders   /orders/        orders.pizza:80\n\nNAMESPACE   NAME                                      PORT   PROTOCOL\nemissary    listener.getambassador.io/http-listener   8080   HTTP\n\nNAMESPACE   NAME                             HOSTNAME\nemissary    host.getambassador.io/any-host   *",
           rows: [["Mapping", "Which path goes to which Service."], ["Listener 8080 HTTP", "What Envoy accepts."], ["Host *", "Accept any hostname, over plain HTTP."]] },
@@ -125,6 +127,8 @@ Explorer.lesson({
         <p>Two connections now exist: laptop ↔ Envoy, and Envoy ↔ menu. Everything a gateway does (retries, timeouts, canaries, TLS) happens
         between those two.</p>`,
       real: [
+        { kind: "RADAR", title: "Radar: Internet → Emissary → the apps (a later run of the same routes, last 1 minute)", cmd: "./scripts/visual-lab.sh up   # then Live Traffic, focus emissary/emissary-ingress", img: "radar/l4-traffic.png",
+          rows: [["Internet → emissary-ingress · 2K", "Your curls, arriving through the NodePort (source: world)."], ["emissary-ingress → menu-v1 :80 · 85", "Envoy's own new connections to the menu (curl /menu/)."], ["emissary-ingress → orders :8080 · 168", "And to orders (curl /orders/get): one door, many apps."]] },
         { kind: "HUBBLE", title: "Leg 2 of the same request, 1 ms later, same node", cmd: "hubble observe --from-namespace emissary --to-namespace pizza --print-node-name",
           out: "17:00:27.246 [k8s-networking-worker]: emissary/emissary-ingress-8688867989-647bg:36062 (ID:48954) -> pizza/menu-v1-5bc9b899b8-tb7bp:80 (ID:62452) to-endpoint FORWARDED (TCP Flags: SYN)",
           rows: [["emissary-…-647bg:36062", "A new connection, from Envoy's Pod, from port 36062."], ["to-endpoint only", "Same node: no to-overlay, no tunnel."], ["17:00:27.246", "1 ms after leg 1 arrived."]] },
