@@ -2,7 +2,7 @@
 
 An interactive, step-by-step map of the cluster's network: one request at a time, hop by hop, drawn with the official Kubernetes icons. Served at **<https://network.learnk8s.in/explorer/>**.
 
-Most lessons also show the same scene in **Radar** (the visual lab's live traffic map): a real screenshot in the step's **See the real thing**, with what to look at.
+Every lesson with a cluster also shows the same scene in **Radar** (the visual lab's live traffic map): a real screenshot in the step's **See the real thing**, with what to look at. In Lesson 11 Radar reads Calico's own flows (Goldmane) instead of Hubble. Lesson 9 has no Radar card: it has no cluster, only Linux namespaces in one container, so it shows Edgeshark's wiring view instead.
 
 Each step: the map zooms onto the parts involved and dims the rest, a dot carries the packet along its path, the terminal types the command, and the side panel tells the story, with glossary words (dotted underline), **See the real thing** (output captured on the course cluster) and **Why?** (the deeper reason).
 
