@@ -20,6 +20,11 @@ Controls: **▶** plays, **⏮ ⏭** or the arrow keys step, the timeline jumps,
 | 6. [`dns-ndots`](lessons/dns-ndots.js) | `api.github.com` from a Pod: the search list and ndots:5 turn one lookup into 8 questions (6 NXDOMAIN); a trailing dot cuts it to 2 |
 | 7. [`pod-ips-break`](lessons/pod-ips-break.js) | The shop saved a kitchen Pod's IP; the Pod is replaced with a new IP; Cilium drops every order as "stale or unroutable IP"; the Service name fixes it |
 | 8. [`service-mesh`](lessons/service-mesh.js) | Linkerd: the secret read off the wire, one annotation adds a proxy to every Pod, the same sniff finds 0 secrets, SECURED edges and `tap tls=true` |
+| 9. [`linux-by-hand`](lessons/linux-by-hand.js) | Plain Linux, no Kubernetes: a namespace, a veth cable, a server only its own namespace can see, a bridge, a gateway and NAT (seen on the wire and in conntrack) |
+| 10. [`ebpf`](lessons/ebpf.js) | The eBPF programs on every cable of a node, one program up close (939 bytes of JIT code), the Service, conntrack and policy maps, a drop traced to `bpf_lxc.c:2401`, and a one-line bpftrace program |
+| 11. [`calico`](lessons/calico.js) | Calico on its own cluster: /26 blocks, the fake gateway 169.254.1.1, BGP-learned routes, Pod IPs bare on the wire (and a VXLAN pool), a silent node losing its routes, kube-proxy and Felix iptables, Whisker |
+| 12. [`cilium-deep`](lessons/cilium-deep.js) | Identities, the agent killed mid-ping (150/150), a secret read inside VXLAN (WireGuard explained, not captured: no support in the capture sandbox), the socket load balancer |
+| 13. [`ebpf-python`](lessons/ebpf-python.js) | Module 15's five Python eBPF tools on the cluster: the Snitch, the Stopwatch (same node vs VXLAN), timeout vs refused, the kernel's drop reasons, and the X-Ray |
 
 ## Add a lesson
 
@@ -30,7 +35,7 @@ A lesson is one data file in `lessons/`, plus one `<script>` line in `index.html
 - `edges`: the cables between them (`dash: true` for virtual ones).
 - `steps`: for each step, `focus` (the area to zoom to), `hl` (what to highlight), `path` (where the dot travels), `tag` (the label on the dot), `cmd`/`out` (the terminal), and the story: `title`, `lead`, `body`, `real`, `why`, `remember`, `go`.
 
-**Rule for `real`:** only output that was really captured on the course cluster, from one run, so all the numbers on the map agree with each other. A card from a different run (like most Radar screenshots, in `radar/`) says so in its title. A card can show a screenshot with `img: "radar/<file>.png"`.
+**Rule for `real`:** only output that was really captured on the course cluster, from one run, so all the numbers on the map agree with each other. A card from a different run (like most Radar screenshots, in `radar/`) says so in its title. A card can show a screenshot with `img: "radar/<file>.png"` (Radar) or `img: "shots/<file>.png"` (other tools, like Calico Whisker).
 
 ## Credits
 

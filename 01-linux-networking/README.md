@@ -51,6 +51,8 @@ And two more:
 
 ## 🎙️ Watch it live
 
+> 🧭 **See it as an animation:** [Network Explorer, Lesson 9: Build a Pod network by hand](https://network.learnk8s.in/explorer/?lesson=linux-by-hand) builds the four Linux pieces (namespace, veth, bridge, NAT) step by step, with the real output of this module's commands.
+
 Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
 
 This module happens **before** Kubernetes, inside one Linux container, so there's no cluster traffic to narrate yet. Use the console's **🦈 Wiring (Edgeshark)** tab instead: after Part 4, click Edgeshark's refresh button and type `pizza` in its filter. Your two hand-made "apartments" appear, joined by the green cable you just created:

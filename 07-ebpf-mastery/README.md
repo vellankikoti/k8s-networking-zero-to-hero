@@ -47,6 +47,8 @@ Cilium is the airport's security company: it hands out hundreds of rulebooks to 
 
 ## 🎙️ Watch it live
 
+> 🧭 **See it as an animation:** [Network Explorer, Lesson 10: The programs inside the kernel](https://network.learnk8s.in/explorer/?lesson=ebpf) lists the eBPF programs on every cable of a real node, reads Cilium's maps and traces a drop to its source line.
+
 Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
 
 - Everything the console shows comes from the eBPF programs you'll read in this module: Cilium's programs on each `lxc` cable report every packet to Hubble, and the narrator just tells it in words.

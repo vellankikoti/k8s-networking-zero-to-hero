@@ -45,6 +45,8 @@ So what happens if the head chef walks out for five minutes? **The cooks keep co
 
 ## 🎙️ Watch it live
 
+> 🧭 **See it as an animation:** [Network Explorer, Lesson 12: Cilium deep dive](https://network.learnk8s.in/explorer/?lesson=cilium-deep) replays this module's identities, the agent kill (150/150 pings), the plaintext secret on the wire and the socket load balancer.
+
 Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
 
 - Keep the console open through this module's Cilium experiments: when you change how Cilium works (the agent kill, VXLAN to native routing, WireGuard encryption), watch whether the shop's `🔁 … ✅ 200` heartbeat keeps going.
@@ -488,6 +490,7 @@ cilium config view | grep -E "^routing-mode "
 First, prove traffic is **readable** on the wire today. Serve a "secret" from `pod-c` and sniff the node's `eth0`:
 
 ```bash
+docker exec k8s-networking-worker sh -c 'command -v tcpdump || (apt-get update -qq && apt-get install -y -qq tcpdump)' >/dev/null   # tcpdump on the node (Part 6 installs it too)
 POD_C=$(kubectl get pod pod-c -o jsonpath='{.status.podIP}')
 kubectl exec pod-c -- sh -c 'echo "the secret sauce is pineapple" > /usr/share/nginx/html/secret.txt'
 docker exec k8s-networking-worker timeout 6 tcpdump -ni eth0 -A "udp port 8472" 2>/dev/null | grep -m1 pineapple &
@@ -552,6 +555,7 @@ kubectl -n kube-system rollout restart ds/cilium && kubectl -n kube-system rollo
 In Module 00 we set `socketLB.hostNamespaceOnly=true`. From the **node** (host namespace), Cilium rewrites a Service IP to a backend **inside `connect()`**, before a single packet exists.
 
 ```bash
+docker exec k8s-networking-worker sh -c 'command -v tcpdump || (apt-get update -qq && apt-get install -y -qq tcpdump)' >/dev/null   # tcpdump on the node (Part 6 installs it too)
 POD_B=$(kubectl get pod pod-b -o jsonpath='{.status.podIP}')
 kubectl expose pod pod-b --name pod-b-svc --port 80
 SVC=$(kubectl get svc pod-b-svc -o jsonpath='{.spec.clusterIP}')

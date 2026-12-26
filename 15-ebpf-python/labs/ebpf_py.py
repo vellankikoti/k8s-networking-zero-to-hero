@@ -9,7 +9,7 @@ Where does the eBPF run?
   * ON_NODE unset          -> on this machine (a Linux host or VM). Loading eBPF
                               needs root: if you're not root, bpftrace is started
                               with sudo for you (you may be asked for your password)
-  * ON_NODE="kubectl -n kube-system exec -i bpftrace --"
+  * ON_NODE="kubectl -n kube-system exec -i ebpf-py --"
                            -> inside the kind node's kernel, through the
                               privileged bpftrace Pod (labs/bpftrace-pod.yaml)
 """
