@@ -70,4 +70,4 @@ What `up` starts, all on your machine:
 | Only system traffic interests you | Hidden by default | `./scripts/watch-traffic.sh --all` |
 | `visual-lab.sh up` logs | | `/tmp/k8s-networking-visual-lab.log` |
 
-All open source: Cilium Hubble (Apache 2.0), Edgeshark by Siemens (MIT), termshark (MIT).
+All open source: Cilium Hubble (Apache 2.0), Edgeshark by Siemens (MIT), termshark (MIT). Why these tools, and what else we evaluated: [TOOLS.md](TOOLS.md).

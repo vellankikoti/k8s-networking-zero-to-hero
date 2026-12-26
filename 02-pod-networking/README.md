@@ -46,6 +46,8 @@ All cooks at one station share **one phone line** (containers in a Pod share one
 
 ## 🎙️ Watch it live
 
+> 🧭 **See it as an animation:** [Network Explorer, Lesson 5: how a Pod gets its network](https://network.learnk8s.in/explorer/?lesson=pod-network) follows it hop by hop, with real captures.
+
 > 🧭 **See this module as an animation first:** the [Network Explorer](https://network.learnk8s.in/explorer/) follows one request through the cluster (step 5, the veth cable).
 
 Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.

@@ -14,6 +14,8 @@ Controls: **▶** plays, **⏮ ⏭** or the arrow keys step, the timeline jumps,
 | 2. [`nodeport`](lessons/nodeport.js) | `curl localhost:31100` from your laptop: kind's port mapping, the NodePort on every node, SNAT, the tunnel stamped "world", and `externalTrafficPolicy: Local` |
 | 3. [`network-policy`](lessons/network-policy.js) | Default deny (dropped on the kitchen's node, silent timeout), an allow rule by label, and a Cilium L7 rule where Envoy answers 403 |
 | 4. [`ingress`](lessons/ingress.js) | `curl localhost:31211/menu/` through Emissary: NodePort to Envoy, a Mapping, a brand-new connection, what the app sees, and a 404 |
+| 5. [`pod-network`](lessons/pod-network.js) | `kubectl run new-pod` to Ready in 0.6 s: scheduler, kubelet, containerd's sandbox (pause), the CNI plugin, Cilium's IPAM, the veth pair, the identity and the eBPF program |
+| 6. [`dns-ndots`](lessons/dns-ndots.js) | `api.github.com` from a Pod: the search list and ndots:5 turn one lookup into 8 questions (6 NXDOMAIN); a trailing dot cuts it to 2 |
 
 ## Add a lesson
 
