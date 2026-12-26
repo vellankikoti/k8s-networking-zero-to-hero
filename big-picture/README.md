@@ -24,7 +24,8 @@ Your window into the network is **one page**, the live network console. It puts 
 | Part of the console | Shows | Like |
 |---|---|---|
 | 🎙️ **The story** (main view) | every connection, one plain-English line: who → whom, same node or tunnel, the HTTP answer, DNS, 🚫 blocked and why | a sports commentator |
-| 🛰️ **Traffic map** tab (Hubble UI) | who talks to whom as boxes and arrows, red when dropped | the security cameras |
+| 📡 **Radar** tab | the live traffic map: who calls whom, how often, how fast, and what was dropped; plus the topology of every Service and Pod | an air-traffic control screen |
+| 🛰️ **Hubble UI** tab | Hubble's own map and flow table, red when dropped | the security cameras |
 | 🦈 **Wiring** tab (Edgeshark) | every node, Pod, cable and switch | an X-ray of the building |
 
 Plus 🔬 **termshark** in your terminal for the **packets** themselves, byte by byte: a stethoscope on one wire.
@@ -66,6 +67,9 @@ Check that it answers, then open **<http://localhost:8080>** and keep it open ne
 
 ```bash
 curl -s http://localhost:8080 | grep -o "Live network console"
+# Radar takes a few seconds to start (the first time, Docker also downloads it):
+for i in $(seq 60); do curl -sf -o /dev/null http://localhost:9280 && break; sleep 2; done
+curl -sf -o /dev/null http://localhost:9280 && echo "📡 Radar answers on http://localhost:9280"
 ```
 
  In a browser lab (Killercoda, iximiuz Labs) run `ADDRESS=0.0.0.0 ./scripts/visual-lab.sh up` instead and open port 8080 in the lab's port menu.
@@ -162,7 +166,7 @@ Use the arrow keys to pick a packet: the middle pane decodes every header (Ether
 
 🎬 **Watch:** [How a Service IP works](https://network.learnk8s.in/animations/#service)
 
-👀 **See it live:** the console's story says `📦 pizza-shop ─▶ 🍽️ kitchen-… (a Pod of Service 'kitchen')`, and the kitchen Pod's name changes from call to call. In the **🛰️ Traffic map** tab you'll see `pizza-shop → kitchen` (port 80, HTTP) and the flow table filling with `forwarded`:
+👀 **See it live:** the console's story says `📦 pizza-shop ─▶ 🍽️ kitchen-… (a Pod of Service 'kitchen')`, and the kitchen Pod's name changes from call to call. In the **📡 Radar** tab the same calls appear as a live map edge with their count and latency; the **🛰️ Hubble UI** tab shows `pizza-shop → kitchen` (port 80, HTTP) and the flow table filling with `forwarded`:
 
 ![Hubble UI: pizza-shop calling kitchen, live](../docs/images/live/hubble-ui-service-map.png)
 
@@ -215,7 +219,7 @@ kubectl logs deploy/pizza-shop --tail=4             # ❌ kitchen unreachable
 hubble observe --verdict DROPPED --last 3           # who was stopped, and why
 ```
 
-👀 **See it live:** the story turns red, `📦 pizza-shop-… ─▶ 🍽️ kitchen-… :80   🚫 BLOCKED by a network policy`, and in the **🛰️ Traffic map** tab the **Verdict** column says **dropped**:
+👀 **See it live:** the story turns red, `📦 pizza-shop-… ─▶ 🍽️ kitchen-… :80   🚫 BLOCKED by a network policy`, in the **📡 Radar** tab the blocked paths turn into dashed lines, and in the **🛰️ Hubble UI** tab the **Verdict** column says **dropped**:
 
 ![Hubble UI: the same calls, now dropped by a policy](../docs/images/live/hubble-ui-policy-drops.png)
 

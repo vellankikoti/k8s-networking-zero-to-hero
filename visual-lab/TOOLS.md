@@ -7,16 +7,23 @@ The course wants learners to **see** Kubernetes networking: the wiring, the traf
 | Tool | Shows | License | Where in the course |
 |---|---|---|---|
 | **Network Explorer** (this repo, `docs/explorer/`) | A request's journey hop by hop, on a map with the official Kubernetes icons, with real captured output at every step | Apache-2.0 (course), icons Apache-2.0 / CC-BY-4.0 | <https://network.learnk8s.in/explorer/>, linked from the modules |
-| **Live network console** (this repo, `visual-lab/`) | Every live connection as one plain-English line, with Hubble UI and Edgeshark in tabs | Apache-2.0 | `./scripts/visual-lab.sh up` → <http://localhost:8080> |
+| **Live network console** (this repo, `visual-lab/`) | Every live connection as one plain-English line, with Radar, Hubble UI and Edgeshark in tabs | Apache-2.0 | `./scripts/visual-lab.sh up` → <http://localhost:8080> |
+| **Radar** (Skyhook) 1.25.0 | **Live Traffic**: a map of who calls whom, from Hubble, with HTTP counts and latency, DNS, and dropped connections as dashed lines, plus a live flow table. **Topology**: every Service → Deployment → ReplicaSet → Pod chain, policies and Cilium endpoints, by namespace | Apache-2.0 | The console's Radar and Topology tabs, <http://localhost:9280> |
 | **Hubble UI** (Cilium) | Live service map and flow table, allowed/dropped, HTTP/DNS details | Apache-2.0 | Module 08, the console's traffic tab |
 | **Edgeshark** (Siemens) | Every container's and Pod's network namespace, veth cable and bridge, drawn live | MIT | The console's wiring tab, Module 01 |
 | **termshark** (in `nicolaka/netshoot`) | Packets, decoded layer by layer, inside any Pod | MIT | The big picture tour, stop 3 |
+
+### How Radar runs in the lab, and what we checked
+
+- `./scripts/visual-lab.sh up` runs `ghcr.io/skyhook-io/radar:1.25.0` as a container on kind's Docker network, with kind's internal kubeconfig, so it doesn't depend on reaching `localhost` from inside a container (that's what differs between Linux, macOS and Windows; tested on Linux). The kubeconfig holds admin credentials: the script writes it to `~/.cache/k8s-networking/` readable by you only, runs the container as you, and deletes it on `down`.
+- Radar finds Hubble Relay on its own (it opens its own port-forward) and shows live traffic within seconds. No cluster changes, no CRDs.
+- Tested on the course cluster: the pizza-shop → kitchen map with HTTP counts and latency, pod-c → pod-b, and Module 09's default deny turning the blocked paths into dashed lines.
+- **One thing that looks odd:** with an L7 visibility policy on (Module 08's `http-visibility.yaml`), Radar shows an **"Internet · Inbound traffic"** box calling the kitchen. That's Cilium's own Envoy proxy passing on the requests it inspected, from each node's `cilium_host` address, which Radar can't name. Remove the policy and the box shrinks away as Radar's time window moves past that traffic (we watched it go from 145 to 35 connections in a few minutes).
 
 ## What we evaluated and didn't adopt (yet)
 
 | Tool | What it is | Why not (yet) |
 |---|---|---|
-| **Radar** (Skyhook) | A Kubernetes UI with a live topology (ownership, Service → Pod routing, ingress paths) and a live traffic map that can read **Hubble**, which the course cluster already has | The most promising candidate. Apache-2.0, a single binary using your kubeconfig. Not yet tested on the course cluster. |
 | **Coroot** | An eBPF-based observability platform with an automatic service map, network latency between services and nodes | Apache-2.0 (Community Edition), very capable, but a full observability stack (it brings its own storage). It's heavy for a laptop kind cluster. |
 | **Pixie** (CNCF) | eBPF auto-instrumentation: service map, HTTP/gRPC/DNS/Kafka tracing | Heavy, and normally used with a hosted control plane. |
 | **Headlamp** (Kubernetes SIG UI) | The successor to the Kubernetes Dashboard, with a Map view of resource relationships | Shows resources and ownership, not network traffic. |
