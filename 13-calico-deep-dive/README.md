@@ -52,6 +52,8 @@ The big idea to remember: **Calico mostly configures standard Linux features** (
 
 ## 🎙️ Watch it live
 
+> 🧭 **See it as an animation:** [Network Explorer, Lesson 11: Calico](https://network.learnk8s.in/explorer/?lesson=calico) follows this module's blocks, fake gateway, BGP routes and Felix rules, with real captures and a Whisker screenshot.
+
 Keep the **live network console** open next to your terminal while you do this module: run `./scripts/visual-lab.sh up` from the course folder and open <http://localhost:8080> ([what it is](../big-picture/README.md#stop-0-build-the-lab-5-minutes)). Every connection your commands cause shows up there as one plain-English line. Press **— mark —** before a command to see exactly what *that* command did.
 
 This module builds a **different** cluster with Calico instead of Cilium, so the console (which reads Cilium's Hubble) has nothing to show here. Calico has its own live view: **Whisker**, which you'll open in this module. It shows the same kind of story: every flow, and which policy allowed or denied it.
