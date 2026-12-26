@@ -1,0 +1,64 @@
+# TEMPORARY: captures Module 14 Part 7 (WireGuard) output on a GitHub runner
+# for Explorer Lesson 12. Removed again before merging.
+name: capture-wireguard
+
+on:
+  push:
+    branches: [claude/funny-curie-tawbxw]
+    paths:
+      - ".github/workflows/capture-wireguard.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools and cluster (Module 00 speed run)
+        run: |
+          ./scripts/install-prereqs.sh
+          ./scripts/setup-cluster.sh
+      - name: Apps from Modules 02-05
+        run: ./scripts/ci-course-apps.sh
+      - name: Capture WireGuard before and after
+        run: |
+          set -u
+          run() { echo; echo "\$ $*"; bash -c "$*" 2>&1; echo "[exit $?]"; }
+          N=k8s-networking-worker
+          echo "### setup"
+          run "docker exec $N sh -c 'command -v tcpdump || (apt-get update -qq && apt-get install -y -qq tcpdump)' >/dev/null"
+          run "uname -r"
+          run "kubectl get pods -o wide pod-a pod-c"
+          run "kubectl get nodes -o custom-columns=NODE:.metadata.name,IP:.status.addresses[0].address"
+          POD_C=$(kubectl get pod pod-c -o jsonpath='{.status.podIP}')
+          kubectl exec pod-c -- sh -c 'echo "the secret sauce is pineapple" > /usr/share/nginx/html/secret.txt'
+
+          echo "### before: VXLAN, readable"
+          run "docker exec $N timeout 6 tcpdump -ni eth0 -A 'udp port 8472' 2>/dev/null | grep -a -m1 pineapple & sleep 1; kubectl exec pod-a -- curl -s $POD_C/secret.txt; wait"
+          run "docker exec $N timeout 6 tcpdump -ni eth0 -c 2 'udp port 8472' 2>/dev/null & sleep 1; kubectl exec pod-a -- curl -s -o /dev/null $POD_C/secret.txt; wait"
+
+          echo "### turn on WireGuard"
+          run "cilium upgrade --version 1.20.3 --reuse-values --set encryption.enabled=true --set encryption.type=wireguard"
+          run "kubectl -n kube-system rollout restart ds/cilium && kubectl -n kube-system rollout status ds/cilium --timeout=300s"
+          CW=$(kubectl -n kube-system get pod -l k8s-app=cilium --field-selector spec.nodeName=$N -o jsonpath='{.items[0].metadata.name}')
+          sleep 10
+          run "kubectl -n kube-system exec $CW -c cilium-agent -- cilium-dbg encrypt status"
+          run "docker exec $N ip -br link show cilium_wg0"
+          run "docker exec $N ip -d link show cilium_wg0 | head -3"
+          run "kubectl get ciliumnode $N -o yaml | grep -i wireguard"
+          run "cilium status | grep -i -E 'encryption|cilium '"
+
+          echo "### after: encrypted"
+          POD_C=$(kubectl get pod pod-c -o jsonpath='{.status.podIP}')
+          run "kubectl exec pod-a -- curl -s $POD_C/secret.txt"
+          run "docker exec $N timeout 6 tcpdump -ni eth0 -c 4 'udp port 51871' 2>/dev/null & sleep 1; kubectl exec pod-a -- curl -s -o /dev/null $POD_C/secret.txt; wait"
+          run "docker exec $N timeout 6 tcpdump -ni eth0 -A 2>/dev/null | grep -a pineapple | wc -l & sleep 1; kubectl exec pod-a -- curl -s $POD_C/secret.txt; wait"
+          run "docker exec $N timeout 6 tcpdump -ni eth0 -c 1 -X 'udp port 51871 and greater 300' 2>/dev/null & sleep 1; kubectl exec pod-a -- curl -s -o /dev/null $POD_C/secret.txt; wait"
+          run "docker exec $N timeout 6 tcpdump -ni cilium_wg0 -c 2 -A 'tcp port 80' 2>/dev/null | grep -a -E 'IP |pineapple' & sleep 1; kubectl exec pod-a -- curl -s $POD_C/secret.txt; wait"
+
+          echo "### turn it off again"
+          run "cilium upgrade --version 1.20.3 --reuse-values --set encryption.enabled=false"
+          run "kubectl -n kube-system rollout restart ds/cilium && kubectl -n kube-system rollout status ds/cilium --timeout=300s"
