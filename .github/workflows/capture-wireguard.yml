@@ -24,8 +24,8 @@ jobs:
       - name: Apps from Modules 02-05
         run: ./scripts/ci-course-apps.sh
       - name: Capture WireGuard before and after
+        shell: bash {0}
         run: |
-          set -u
           run() { echo; echo "\$ $*"; bash -c "$*" 2>&1; echo "[exit $?]"; }
           N=k8s-networking-worker
           echo "### setup"
@@ -49,6 +49,7 @@ jobs:
           run "docker exec $N ip -br link show cilium_wg0"
           run "docker exec $N ip -d link show cilium_wg0 | head -3"
           run "kubectl get ciliumnode $N -o yaml | grep -i wireguard"
+          run "kubectl get ciliumnode $N -o yaml | grep -i -E 'wg|pub|encrypt'"
           run "cilium status | grep -i -E 'encryption|cilium '"
 
           echo "### after: encrypted"
